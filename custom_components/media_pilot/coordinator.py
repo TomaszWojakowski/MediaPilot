@@ -30,6 +30,8 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "order": [], "pinned": [], "hidden": []
         }
         self.sources: list[dict[str, Any]] = []
+        # Last source started by MediaPilot, tracked independently per player.
+        self.current_sources: dict[str, str] = {}
         self._preferences_loaded = False
         interval = int(entry.options.get(CONF_REFRESH_INTERVAL, DEFAULT_REFRESH_INTERVAL))
         super().__init__(
@@ -184,6 +186,8 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             },
             blocking=True,
         )
+        self.current_sources[entity_id] = source_id
+        self.async_set_updated_data(self._build_data())
 
     async def async_stop(self, entity_id: str) -> None:
         await self.hass.services.async_call(
@@ -197,10 +201,17 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError("There are no MediaPilot sources")
         player = self.hass.states.get(entity_id)
         content_id = player.attributes.get("media_content_id") if player else None
+        remembered_id = self.current_sources.get(entity_id)
         current_index = next(
             (index for index, item in enumerate(visible)
-             if item["provider_id"] == content_id),
-            -1 if step > 0 else 0,
+             if item["source_id"] == remembered_id),
+            None,
         )
+        if current_index is None:
+            current_index = next(
+                (index for index, item in enumerate(visible)
+                 if item["provider_id"] == content_id),
+                -1 if step > 0 else 0,
+            )
         target = visible[(current_index + step) % len(visible)]
         await self.async_play_source(target["source_id"], entity_id)
