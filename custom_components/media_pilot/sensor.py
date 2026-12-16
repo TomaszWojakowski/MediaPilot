@@ -6,7 +6,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import CONF_MEDIA_PLAYERS, DOMAIN
 from .coordinator import MediaPilotCoordinator
 
 
@@ -16,7 +16,7 @@ async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities) -> Non
 
 
 class MediaPilotCatalogSensor(CoordinatorEntity[MediaPilotCoordinator], SensorEntity):
-    """Expose the single shared catalog; playback state belongs to HA players."""
+    """Expose the shared catalog and the players assigned to MediaPilot."""
 
     _attr_has_entity_name = True
     _attr_name = "Source catalog"
@@ -24,6 +24,7 @@ class MediaPilotCatalogSensor(CoordinatorEntity[MediaPilotCoordinator], SensorEn
 
     def __init__(self, coordinator: MediaPilotCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
+        self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}_catalog"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
@@ -40,7 +41,15 @@ class MediaPilotCatalogSensor(CoordinatorEntity[MediaPilotCoordinator], SensorEn
     @property
     def extra_state_attributes(self):
         data = self.coordinator.data or {}
+        configured = self._entry.options.get(CONF_MEDIA_PLAYERS)
+        if configured is None:
+            configured = list(self.hass.states.async_entity_ids("media_player"))
+        players = [
+            entity_id for entity_id in configured
+            if self.hass.states.get(entity_id) is not None
+        ]
         return {
             "sources": data.get("sources", []),
             "preferences": data.get("preferences", {}),
+            "players": players,
         }
