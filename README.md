@@ -2,7 +2,7 @@
 
 A Home Assistant custom integration and Lovelace card for managing one shared media-source catalog and controlling a configured set of Home Assistant media players.
 
-## Beta 0.1.0-beta.11
+## Beta 0.1.0-beta.16
 
 - Fixed the options flow crash on current Home Assistant versions; the Configure dialog now uses the config entry provided by Home Assistant.
 - Configured player sensors are created even when a selected player is temporarily unavailable, so the player selection does not silently disappear.
@@ -13,7 +13,8 @@ A Home Assistant custom integration and Lovelace card for managing one shared me
 - The card discovers configured players from the `sensor.mediapilot_*` entities. A card's `default_player` is used as its initial selection when it is among configured players.
 - Playback metadata is read from the selected player.
 - The card provides previous, play/stop, and next controls, all targeting the selected player.
-- Next/previous follow the shared catalog order and resolve the current source using the selected player's own `media_content_id`.
+- Next/previous follow the shared catalog order and resolve the current source using the last source selected in MediaPilot, falling back to the player's `media_content_id`.
+- Rapid next/previous clicks are debounced per player (400 ms). The selected destination updates immediately, and only the final destination is sent to Music Assistant after the clicks stop, so several quick clicks skip intermediate stations.
 - Favorite radio stations and playlists are imported from Music Assistant.
 - Catalog order is persisted in Home Assistant storage.
 - The card avoids rebuilding its DOM for unrelated Home Assistant state updates. Failed artwork URLs are remembered and replaced with a fallback.
