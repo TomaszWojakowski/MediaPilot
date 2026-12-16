@@ -13,7 +13,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
-    CONF_REFRESH_INTERVAL, DEFAULT_REFRESH_INTERVAL, DOMAIN,
+       CONF_REFRESH_INTERVAL, DEFAULT_REFRESH_INTERVAL, DOMAIN,
     MUSIC_ASSISTANT_CONFIG_DOMAIN, MUSIC_ASSISTANT_DOMAIN,
 )
 
@@ -168,12 +168,19 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         source = next((item for item in self.sources if item["source_id"] == source_id), None)
         if source is None:
             raise HomeAssistantError(f"Unknown MediaPilot source: {source_id}")
+
+        # Preserve the existing, working radio playback behavior. Music Assistant
+        # needs playlists to be identified explicitly instead of treating them as
+        # generic music; the catalog already stores the source media type.
+        media_content_type = (
+            "playlist" if source.get("media_type") == "playlist" else "music"
+        )
         await self.hass.services.async_call(
             "media_player", "play_media",
             {
                 "entity_id": entity_id,
                 "media_content_id": source["provider_id"],
-                "media_content_type": "music",
+                "media_content_type": media_content_type,
             },
             blocking=True,
         )
