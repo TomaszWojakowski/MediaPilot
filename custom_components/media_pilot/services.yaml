@@ -21,17 +21,14 @@ refresh:
   description: Refresh Music Assistant favorites.
 set_preferences:
   name: Set source preferences
-  description: Save source ordering, pinned sources, and hidden sources.
+  description: Save source ordering, pinned sources, and hidden sources. Supply each field as a YAML list of source IDs.
   fields:
     order:
       name: Order
-      selector:
-        object:
+      description: Complete ordered list of source IDs.
     pinned:
       name: Pinned
-      selector:
-        object:
+      description: Complete list of pinned source IDs.
     hidden:
       name: Hidden
-      selector:
-        object:
+      description: Complete list of hidden source IDs.
