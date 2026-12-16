@@ -1,5 +1,5 @@
-/* MediaPilot Lovelace card — shared catalog, selectable player. */
-const CARD_VERSION = "0.1.0-beta.4";
+/* MediaPilot Lovelace card — stable shared catalog and configured players. */
+const CARD_VERSION = "0.1.0-beta.5";
 
 class MediaPilotCard extends HTMLElement {
   setConfig(config) {
@@ -9,7 +9,9 @@ class MediaPilotCard extends HTMLElement {
     this._edit = false;
     this._dragId = null;
     this._selectedPlayer = config.default_player || config.player || null;
-    this.render();
+    this._renderKey = null;
+    this._failedImages = new Set();
+    this.render(true);
   }
 
   set hass(hass) {
@@ -17,7 +19,7 @@ class MediaPilotCard extends HTMLElement {
     if (this.isConnected) this.render();
   }
 
-  connectedCallback() { this.render(); }
+  connectedCallback() { this.render(true); }
   getCardSize() { return 6; }
 
   _call(service, data = {}) {
@@ -25,23 +27,19 @@ class MediaPilotCard extends HTMLElement {
   }
 
   _playerEntities() {
-    return Object.values(this._hass.states)
-      .filter(state => state.entity_id.startsWith("media_player."))
+    const entity = this._hass.states[this.config.entity];
+    const ids = entity?.attributes?.players || [];
+    return ids.map(id => this._hass.states[id]).filter(Boolean)
       .sort((a, b) => (a.attributes.friendly_name || a.entity_id)
         .localeCompare(b.attributes.friendly_name || b.entity_id));
   }
 
   _playerId() {
     const players = this._playerEntities();
-    if (players.some(player => player.entity_id === this._selectedPlayer)) {
-      return this._selectedPlayer;
-    }
+    if (players.some(player => player.entity_id === this._selectedPlayer)) return this._selectedPlayer;
     const configured = this.config.default_player || this.config.player;
-    if (players.some(player => player.entity_id === configured)) {
-      this._selectedPlayer = configured;
-    } else {
-      this._selectedPlayer = players[0]?.entity_id || null;
-    }
+    this._selectedPlayer = players.some(player => player.entity_id === configured)
+      ? configured : (players[0]?.entity_id || null);
     return this._selectedPlayer;
   }
 
@@ -51,90 +49,162 @@ class MediaPilotCard extends HTMLElement {
     })[c]);
   }
 
-  _sourceMarkup(source, prefs, currentId) {
-    const pinned = (prefs.pinned || []).includes(source.source_id);
-    const hidden = (prefs.hidden || []).includes(source.source_id);
-    const playing = source.source_id === currentId;
-    return `
-      <div class="source ${playing ? "playing" : ""} ${hidden ? "hidden" : ""}"
-           data-id="${this._esc(source.source_id)}" draggable="${this._edit}">
-        <div class="source-main">
-          ${source.image ? `<img src="${this._esc(source.image)}" alt="" loading="lazy">` : '<div class="cover">♫</div>'}
-          <div class="source-text">
-            <div class="source-name">${this._esc(source.name)}</div>
-            <div class="source-meta">${this._esc(source.media_type)}</div>
-          </div>
-          ${playing ? '<span class="playing-mark">▶</span>' : ""}
-        </div>
-        <div class="source-actions">
-          <button data-action="pin" title="Pin source" aria-label="Pin source">${pinned ? "★" : "☆"}</button>
-          <button data-action="hide" title="${hidden ? "Show" : "Hide"} source" aria-label="Toggle visibility">${hidden ? "◉" : "⊘"}</button>
-        </div>
-      </div>`;
+  _cover(image, className) {
+    if (!image || this._failedImages.has(image)) {
+      return '<div class="' + className + '">♫</div>';
+    }
+    return '<img src="' + this._esc(image) + '" data-image="' + this._esc(image) + '" alt="" loading="lazy">';
   }
 
-  render() {
-    if (!this._hass || !this.config) return;
-    const entity = this._hass.states[this.config.entity];
-    const attrs = entity?.attributes || {};
-    const sources = attrs.sources || [];
-    const prefs = attrs.preferences || { order: [], pinned: [], hidden: [] };
-    const playerId = this._playerId();
-    const player = playerId ? this._hass.states[playerId] : null;
-    const playerAttrs = player?.attributes || {};
-    const playback = {
-      state: player?.state || "unavailable",
-      title: playerAttrs.media_title,
-      artist: playerAttrs.media_artist,
-      image: playerAttrs.entity_picture,
-      content_id: playerAttrs.media_content_id,
-    };
-    const query = this._filter.toLocaleLowerCase();
+  _orderedSources(sources, prefs) {
     const order = prefs.order || [];
     const byId = new Map(sources.map(source => [source.source_id, source]));
     const ordered = order.map(id => byId.get(id)).filter(Boolean);
     for (const source of sources) {
       if (!ordered.some(item => item.source_id === source.source_id)) ordered.push(source);
     }
-    const pinnedIds = new Set(prefs.pinned || []);
-    ordered.sort((a, b) => Number(pinnedIds.has(b.source_id)) - Number(pinnedIds.has(a.source_id)));
-    const visible = ordered.filter(source =>
-      (this._edit || !(prefs.hidden || []).includes(source.source_id)) &&
-      (source.name || "").toLocaleLowerCase().includes(query)
-    );
-    const current = sources.find(source => source.provider_id === playback.content_id);
-    const currentId = current?.source_id;
-    const players = this._playerEntities();
+    return ordered;
+  }
 
+  _visibleSources() {
+    const entity = this._hass.states[this.config.entity];
+    const attrs = entity?.attributes || {};
+    return this._orderedSources(attrs.sources || [], attrs.preferences || {})
+      .filter(source => (source.name || "").toLocaleLowerCase()
+        .includes(this._filter.toLocaleLowerCase()));
+  }
+
+  _sourceMarkup(source, currentId) {
+    const playing = source.source_id === currentId;
+    return `
+      <div class="source ${playing ? "playing" : ""}" data-id="${this._esc(source.source_id)}" draggable="${this._edit}">
+        <div class="source-main">
+          ${this._cover(source.image, "cover")}
+          <div class="source-text">
+            <div class="source-name">${this._esc(source.name)}</div>
+            <div class="source-meta">${this._esc(source.media_type)}</div>
+          </div>
+          ${playing ? '<span class="playing-mark">▶</span>' : ""}
+        </div>
+      </div>`;
+  }
+
+  _bindImages() {
+    this.querySelectorAll("img[data-image]").forEach(img => {
+      img.onerror = () => {
+        const url = img.dataset.image;
+        this._failedImages.add(url);
+        const fallback = document.createElement("div");
+        fallback.className = img.closest(".now") ? "now-cover" : "cover";
+        fallback.textContent = "♫";
+        img.replaceWith(fallback);
+      };
+    });
+  }
+
+  _renderSources() {
+    const entity = this._hass.states[this.config.entity];
+    const sources = entity?.attributes?.sources || [];
+    const player = this._hass.states[this._playerId()];
+    const current = sources.find(source => source.provider_id === player?.attributes?.media_content_id);
+    const list = this.querySelector(".sources");
+    if (!list) return;
+    const visible = this._visibleSources();
+    list.innerHTML = visible.length
+      ? visible.map(source => this._sourceMarkup(source, current?.source_id)).join("")
+      : '<div class="empty">No matching sources</div>';
+    this._bindImages();
+    this._bindSourceRows();
+  }
+
+  _updatePlayback() {
+    if (!this._hass || !this.config) return;
+    const playerId = this._playerId();
+    const player = playerId ? this._hass.states[playerId] : null;
+    const attrs = player?.attributes || {};
+    const entity = this._hass.states[this.config.entity];
+    const sources = entity?.attributes?.sources || [];
+    const current = sources.find(source => source.provider_id === attrs.media_content_id);
+    const state = player?.state || "unavailable";
+    const nowLabel = this.querySelector(".now-label");
+    const nowTitle = this.querySelector(".now-title");
+    const nowArtist = this.querySelector(".now-artist");
+    const playButton = this.querySelector("#play-stop");
+    const cover = this.querySelector(".now .now-media");
+    if (nowLabel) nowLabel.textContent = "NOW PLAYING · " + state;
+    if (nowTitle) nowTitle.textContent = attrs.media_title || current?.name || "Nothing playing";
+    if (nowArtist) nowArtist.textContent = attrs.media_artist || playerId || "No media player selected";
+    if (playButton) {
+      playButton.innerHTML = '<ha-icon icon="mdi:' + (state === "playing" ? "stop" : "play") + '"></ha-icon>';
+      playButton.title = state === "playing" ? "Stop" : "Play";
+      playButton.disabled = !playerId;
+    }
+    if (cover) {
+      const image = attrs.entity_picture;
+      const oldImage = cover.querySelector("img");
+      const oldUrl = oldImage?.dataset.image;
+      if (image !== oldUrl) {
+        cover.innerHTML = this._cover(image, "now-cover");
+        this._bindImages();
+      }
+    }
+    this.querySelectorAll(".source").forEach(row => {
+      row.classList.toggle("playing", row.dataset.id === current?.source_id);
+      const mark = row.querySelector(".playing-mark");
+      if (row.dataset.id === current?.source_id && !mark) {
+        row.querySelector(".source-main").insertAdjacentHTML("beforeend", '<span class="playing-mark">▶</span>');
+      } else if (row.dataset.id !== current?.source_id && mark) mark.remove();
+    });
+  }
+
+  render(force = false) {
+    if (!this._hass || !this.config) return;
+    const entity = this._hass.states[this.config.entity];
+    const attrs = entity?.attributes || {};
+    const sources = attrs.sources || [];
+    const prefs = attrs.preferences || {};
+    const players = this._playerEntities();
+    const playerId = this._playerId();
+    const key = JSON.stringify({
+      sources: sources.map(s => [s.source_id, s.name, s.media_type, s.image]),
+      order: prefs.order || [],
+      players: players.map(p => [p.entity_id, p.attributes.friendly_name]),
+      selected: playerId, edit: this._edit, filter: this._filter, title: this.config.title
+    });
+    if (!force && key === this._renderKey) {
+      this._updatePlayback();
+      return;
+    }
+    this._renderKey = key;
     this.innerHTML = `
       <ha-card>
         <div class="header">
           <div><div class="title">${this._esc(this.config.title)}</div>
           <div class="subtitle">${sources.length} shared sources</div></div>
-          <button class="edit" id="edit">${this._edit ? "Done" : "Organize"}</button>
+          <button class="edit" id="edit">${this._edit ? "Zakończ" : "Organizuj"}</button>
         </div>
         <div class="player-picker">
-          <label for="player">PLAYER</label>
+          <label for="player">ODTWARZACZ</label>
           <select id="player" ${players.length ? "" : "disabled"}>
             ${players.map(item => `<option value="${this._esc(item.entity_id)}" ${item.entity_id === playerId ? "selected" : ""}>${this._esc(item.attributes.friendly_name || item.entity_id)}</option>`).join("")}
           </select>
+          ${players.length ? "" : '<div class="empty-player">Wybierz odtwarzacze w opcjach integracji MediaPilot.</div>'}
         </div>
         <div class="now">
-          ${playback.image ? `<img src="${this._esc(playback.image)}" alt="">` : '<div class="now-cover">♫</div>'}
+          <div class="now-media">${this._cover(null, "now-cover")}</div>
           <div class="now-text">
-            <div class="now-label">NOW PLAYING · ${this._esc(playback.state)}</div>
-            <div class="now-title">${this._esc(playback.title || current?.name || "Nothing playing")}</div>
-            <div class="now-artist">${this._esc(playback.artist || playerId || "No media player selected")}</div>
+            <div class="now-label">NOW PLAYING</div>
+            <div class="now-title">Nothing playing</div>
+            <div class="now-artist">${this._esc(playerId || "No media player selected")}</div>
           </div>
         </div>
         <div class="controls">
-          <button id="previous" title="Previous" ${playerId ? "" : "disabled"}>⏮</button>
-          <button id="stop" title="Stop" ${playerId ? "" : "disabled"}>■</button>
-          <button id="next" title="Next" ${playerId ? "" : "disabled"}>⏭</button>
-          <button id="refresh" title="Refresh">↻</button>
+          <button id="previous" title="Previous" ${playerId ? "" : "disabled"}><ha-icon icon="mdi:skip-previous"></ha-icon></button>
+          <button id="play-stop" title="Play/Stop" ${playerId ? "" : "disabled"}><ha-icon icon="mdi:play"></ha-icon></button>
+          <button id="next" title="Next" ${playerId ? "" : "disabled"}><ha-icon icon="mdi:skip-next"></ha-icon></button>
         </div>
-        <div class="search"><input id="search" type="search" placeholder="Search sources…" value="${this._esc(this._filter)}"></div>
-        <div class="sources">${visible.length ? visible.map(source => this._sourceMarkup(source, prefs, currentId)).join("") : '<div class="empty">No matching sources</div>'}</div>
+        <div class="search"><input id="search" type="search" placeholder="Szukaj źródła…" value="${this._esc(this._filter)}"></div>
+        <div class="sources"></div>
       </ha-card>
       <style>
         ha-card{overflow:hidden;color:var(--primary-text-color)}
@@ -144,75 +214,74 @@ class MediaPilotCard extends HTMLElement {
         button:disabled{opacity:.35;cursor:not-allowed}.edit{font-size:13px}
         .player-picker{padding:4px 16px 12px}.player-picker label{display:block;font-size:10px;letter-spacing:.08em;color:var(--secondary-text-color);margin-bottom:5px}
         .player-picker select{box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:var(--primary-text-color);font:inherit}
-        .now{display:flex;gap:12px;align-items:center;padding:12px 16px}
+        .empty-player{font-size:12px;color:var(--secondary-text-color);padding-top:7px}
+        .now{display:flex;gap:12px;align-items:center;padding:12px 16px}.now-media{width:64px;height:64px;flex-shrink:0}
         .now img,.now-cover{width:64px;height:64px;object-fit:cover;border-radius:8px}.now-cover,.cover{display:grid;place-items:center;background:var(--secondary-background-color);font-size:25px}
         .now-text{min-width:0}.now-label{font-size:10px;letter-spacing:.08em;color:var(--secondary-text-color)}
         .now-title{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
-        .controls{display:flex;gap:8px;padding:0 16px 12px}.controls button{flex:1;font-size:18px}
+        .controls{display:flex;gap:8px;padding:0 16px 12px}.controls button{flex:1;display:grid;place-items:center;font-size:20px;min-height:42px}
+        .controls ha-icon{--mdc-icon-size:22px}
         .search{padding:0 16px 12px}.search input{box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:var(--primary-text-color);font:inherit}
-        .sources{padding:0 8px 8px;max-height:520px;overflow:auto}.source{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border-radius:10px}
-        .source.playing{background:var(--secondary-background-color)}.source.hidden{opacity:.45}.source-main{display:flex;align-items:center;gap:10px;min-width:0;flex:1;cursor:pointer}
+        .sources{padding:0 8px 8px;max-height:520px;overflow:auto}.source{display:flex;align-items:center;gap:8px;padding:8px;border-radius:10px}
+        .source.playing{background:var(--secondary-background-color)}.source-main{display:flex;align-items:center;gap:10px;min-width:0;flex:1;cursor:pointer}
         .source img,.cover{width:42px;height:42px;object-fit:cover;border-radius:7px;flex-shrink:0}.cover{font-size:20px}
-        .source-text{min-width:0}.source-name{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.source-actions{display:flex;gap:4px}.source-actions button{background:transparent;padding:5px;font-size:18px}
+        .source-text{min-width:0}.source-name{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .playing-mark{color:var(--primary-color);font-size:13px}.empty{padding:24px;text-align:center;color:var(--secondary-text-color)}
         .source[draggable=true]{cursor:grab;border:1px dashed var(--divider-color);margin:3px 0}
       </style>`;
 
-    this.querySelector("#edit").onclick = () => { this._edit = !this._edit; this.render(); };
+    this.querySelector("#edit").onclick = () => { this._edit = !this._edit; this._renderKey = null; this.render(); };
     this.querySelector("#player").onchange = event => {
       this._selectedPlayer = event.target.value;
+      this._renderKey = null;
       this.render();
     };
     this.querySelector("#previous").onclick = () => playerId && this._call("previous", { entity_id: playerId });
-    this.querySelector("#stop").onclick = () => playerId && this._call("stop", { entity_id: playerId });
+    this.querySelector("#play-stop").onclick = () => {
+      if (!playerId) return;
+      if (this._hass.states[playerId]?.state === "playing") this._call("stop", { entity_id: playerId });
+      else this._hass.callService("media_player", "media_play", { entity_id: playerId });
+    };
     this.querySelector("#next").onclick = () => playerId && this._call("next", { entity_id: playerId });
-    this.querySelector("#refresh").onclick = () => this._call("refresh");
     const search = this.querySelector("#search");
     search.oninput = event => {
       this._filter = event.target.value;
-      const pos = event.target.selectionStart;
-      const list = this.querySelector(".sources");
-      const scrollTop = list.scrollTop;
-      const filtered = ordered.filter(source =>
-        (this._edit || !(prefs.hidden || []).includes(source.source_id)) &&
-        (source.name || "").toLocaleLowerCase().includes(this._filter.toLocaleLowerCase())
-      );
-      list.innerHTML = filtered.length ? filtered.map(source => this._sourceMarkup(source, prefs, currentId)).join("") : '<div class="empty">No matching sources</div>';
-      list.scrollTop = scrollTop;
-      this._bindSourceRows(prefs, order, playerId);
-      search.setSelectionRange(pos, pos);
+      this._renderSources();
+      this._renderKey = null;
     };
-    this._bindSourceRows(prefs, order, playerId);
+    this._renderSources();
+    this._bindImages();
+    this._bindDragDrop(prefs);
+    this._updatePlayback();
   }
 
-  _bindSourceRows(prefs, order, playerId) {
+  _bindSourceRows() {
+    const playerId = this._playerId();
     this.querySelectorAll(".source").forEach(row => {
       const id = row.dataset.id;
       row.querySelector(".source-main").onclick = () => {
         if (!this._edit && playerId) this._call("play_source", { source_id: id, entity_id: playerId });
       };
-      row.querySelector('[data-action="pin"]').onclick = () => {
-        const next = new Set(prefs.pinned || []);
-        next.has(id) ? next.delete(id) : next.add(id);
-        this._call("set_preferences", { pinned: [...next] });
-      };
-      row.querySelector('[data-action="hide"]').onclick = () => {
-        const next = new Set(prefs.hidden || []);
-        next.has(id) ? next.delete(id) : next.add(id);
-        this._call("set_preferences", { hidden: [...next] });
-      };
-      row.ondragstart = () => { this._dragId = id; };
+    });
+  }
+
+  _bindDragDrop(prefs) {
+    const list = this.querySelector(".sources");
+    if (!list) return;
+    list.querySelectorAll(".source").forEach(row => {
+      row.ondragstart = () => { this._dragId = row.dataset.id; };
       row.ondragover = event => { if (this._edit) event.preventDefault(); };
       row.ondrop = event => {
         event.preventDefault();
-        if (!this._edit || !this._dragId || this._dragId === id) return;
-        const nextOrder = [...order];
-        const from = nextOrder.indexOf(this._dragId);
-        if (from >= 0) nextOrder.splice(from, 1);
-        const to = nextOrder.indexOf(id);
-        nextOrder.splice(to < 0 ? nextOrder.length : to, 0, this._dragId);
+        if (!this._edit || !this._dragId || this._dragId === row.dataset.id) return;
+        const currentOrder = this._visibleSources().map(source => source.source_id);
+        const from = currentOrder.indexOf(this._dragId);
+        if (from < 0) return;
+        currentOrder.splice(from, 1);
+        const to = currentOrder.indexOf(row.dataset.id);
+        currentOrder.splice(to < 0 ? currentOrder.length : to, 0, this._dragId);
         this._dragId = null;
-        this._call("set_preferences", { order: nextOrder });
+        this._call("set_preferences", { order: currentOrder });
       };
     });
   }
@@ -228,6 +297,6 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: "media-pilot-card",
   name: "MediaPilot",
-  description: "Browse the shared catalog and control any Home Assistant media player.",
+  description: "Browse the shared catalog and control MediaPilot-configured media players.",
   preview: true
 });
