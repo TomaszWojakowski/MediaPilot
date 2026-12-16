@@ -44,11 +44,15 @@ class MediaPilotConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry):
         """Return the options flow."""
-        return MediaPilotOptionsFlow()
+        return MediaPilotOptionsFlow(config_entry)
 
 
 class MediaPilotOptionsFlow(config_entries.OptionsFlow):
     """Handle MediaPilot options."""
+
+    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
+        """Initialize the options flow with its config entry."""
+        self.config_entry = config_entry
 
     async def async_step_init(self, user_input=None):
         """Manage catalog refresh options."""
