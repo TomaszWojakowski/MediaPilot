@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import voluptuous as vol
 from homeassistant import config_entries
-from homeassistant.config_entries import OptionsFlowWithReload
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
@@ -48,8 +47,8 @@ class MediaPilotConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return MediaPilotOptionsFlow()
 
 
-class MediaPilotOptionsFlow(OptionsFlowWithReload):
-    """Handle MediaPilot options and reload after changes."""
+class MediaPilotOptionsFlow(config_entries.OptionsFlow):
+    """Handle MediaPilot options."""
 
     async def async_step_init(self, user_input=None):
         """Manage catalog refresh options."""
