@@ -201,16 +201,19 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError("There are no MediaPilot sources")
         player = self.hass.states.get(entity_id)
         content_id = player.attributes.get("media_content_id") if player else None
+        # Prefer the source explicitly started by MediaPilot. Music Assistant's
+        # media_content_id may describe a resolved stream/queue item rather than
+        # the catalog entry, so it must only be a fallback.
+        remembered_id = self.current_sources.get(entity_id)
         current_index = next(
             (index for index, item in enumerate(visible)
-             if item["provider_id"] == content_id),
+             if item["source_id"] == remembered_id),
             None,
         )
         if current_index is None:
-            remembered_id = self.current_sources.get(entity_id)
             current_index = next(
                 (index for index, item in enumerate(visible)
-                 if item["source_id"] == remembered_id),
+                 if item["provider_id"] == content_id),
                 -1 if step > 0 else 0,
             )
         target = visible[(current_index + step) % len(visible)]
