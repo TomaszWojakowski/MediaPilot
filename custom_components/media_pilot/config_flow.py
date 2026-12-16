@@ -7,12 +7,8 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
-    CONF_PLAYER,
-    CONF_REFRESH_INTERVAL,
-    DEFAULT_REFRESH_INTERVAL,
-    DOMAIN,
-    MAX_REFRESH_INTERVAL,
-    MIN_REFRESH_INTERVAL,
+    CONF_PLAYER, CONF_REFRESH_INTERVAL, DEFAULT_REFRESH_INTERVAL, DOMAIN,
+    MAX_REFRESH_INTERVAL, MIN_REFRESH_INTERVAL,
 )
 
 
@@ -25,15 +21,12 @@ class MediaPilotConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Configure the target player."""
         if self._async_current_entries():
             return self.async_abort(reason="single_instance_allowed")
-
         if user_input is not None:
             await self.async_set_unique_id(DOMAIN)
             self._abort_if_unique_id_configured()
             return self.async_create_entry(
-                title="MediaPilot",
-                data={CONF_PLAYER: user_input[CONF_PLAYER]},
+                title="MediaPilot", data={CONF_PLAYER: user_input[CONF_PLAYER]}
             )
-
         schema = vol.Schema({
             vol.Required(CONF_PLAYER): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="media_player")
