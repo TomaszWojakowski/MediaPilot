@@ -29,16 +29,18 @@ class MediaPilotConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry):
-        return MediaPilotOptionsFlow(config_entry)
+        """Return the options flow for an existing entry."""
+        # Home Assistant exposes the entry as OptionsFlow.config_entry.
+        # Do not assign it in a custom __init__: this is a read-only property
+        # in current Home Assistant releases.
+        return MediaPilotOptionsFlow()
 
 
 class MediaPilotOptionsFlow(config_entries.OptionsFlow):
     """Configure the catalog and the media players exposed by MediaPilot."""
 
-    def __init__(self, config_entry):
-        self.config_entry = config_entry
-
     async def async_step_init(self, user_input=None):
+        """Configure refresh settings and the selected media players."""
         if user_input is not None:
             selected = user_input.get(CONF_MEDIA_PLAYERS, [])
             return self.async_create_entry(
@@ -52,6 +54,14 @@ class MediaPilotOptionsFlow(config_entries.OptionsFlow):
         current_players = self.config_entry.options.get(CONF_MEDIA_PLAYERS)
         if current_players is None:
             current_players = []
+        player_options = []
+        for entity_id in self.hass.states.async_entity_ids(MEDIA_PLAYER_DOMAIN):
+            state = self.hass.states.get(entity_id)
+            player_options.append({
+                "value": entity_id,
+                "label": (state.name if state and state.name else entity_id),
+            })
+
         schema = vol.Schema({
             vol.Required(
                 CONF_REFRESH_INTERVAL,
@@ -67,13 +77,7 @@ class MediaPilotOptionsFlow(config_entries.OptionsFlow):
                 default=list(current_players),
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=[
-                        { "value": entity_id, "label": (
-                            self.hass.states.get(entity_id).name
-                            or entity_id
-                        ) }
-                        for entity_id in self.hass.states.async_entity_ids(MEDIA_PLAYER_DOMAIN)
-                    ],
+                    options=player_options,
                     multiple=True,
                     mode=selector.SelectSelectorMode.LIST,
                 )
