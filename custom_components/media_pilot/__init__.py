@@ -38,7 +38,9 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
     lovelace_data = hass.data.get(lovelace.LOVELACE_DATA)
     if lovelace_data is None:
-        _LOGGER.warning("Lovelace is not available; MediaPilot card resource was not registered")
+        _LOGGER.warning(
+            "Lovelace is not available; MediaPilot card resource was not registered"
+        )
         return True
 
     resources = lovelace_data.resources
@@ -50,7 +52,9 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         return True
 
     if resources.store.key != "lovelace_resources" or resources.store.version != 1:
-        _LOGGER.warning("Unsupported Lovelace resource storage; MediaPilot card was not registered")
+        _LOGGER.warning(
+            "Unsupported Lovelace resource storage; MediaPilot card was not registered"
+        )
         return True
 
     # async_get_info loads the collection when necessary and marks it as loaded.
