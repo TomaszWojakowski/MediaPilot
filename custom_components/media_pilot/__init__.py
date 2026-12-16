@@ -35,25 +35,32 @@ SERVICE_SCHEMAS = {
     SERVICE_NEXT: vol.Schema({}),
     SERVICE_PREVIOUS: vol.Schema({}),
     SERVICE_REFRESH: vol.Schema({}),
-    SERVICE_SET_PREFERENCES: vol.Schema({
-        vol.Optional(ATTR_ORDER): [cv.string],
-        vol.Optional(ATTR_PINNED): [cv.string],
-        vol.Optional(ATTR_HIDDEN): [cv.string],
-    }),
+    SERVICE_SET_PREFERENCES: vol.Schema(
+        {
+            vol.Optional(ATTR_ORDER): [cv.string],
+            vol.Optional(ATTR_PINNED): [cv.string],
+            vol.Optional(ATTR_HIDDEN): [cv.string],
+        }
+    ),
 }
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
-    """Register the bundled Lovelace card."""
+    """Register the bundled Lovelace card static path."""
     card_path = Path(__file__).parent / "www" / "media-pilot-card.js"
-    if card_path.is_file():
-        await hass.http.async_register_static_paths([
+    if not card_path.is_file():
+        _LOGGER.warning("MediaPilot Lovelace card file is missing: %s", card_path)
+        return True
+
+    await hass.http.async_register_static_paths(
+        [
             StaticPathConfig(
                 "/media_pilot/media-pilot-card.js",
                 str(card_path),
                 cache_headers=True,
             )
-        ])
+        ]
+    )
     return True
 
 
@@ -100,21 +107,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             DOMAIN, service, handler, schema=SERVICE_SCHEMAS[service]
         )
 
-    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a config entry."""
+    """Unload a config entry and its services."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unload_ok:
-        hass.data[DOMAIN].pop(entry.entry_id, None)
+    if not unload_ok:
+        return False
+
+    hass.data[DOMAIN].pop(entry.entry_id, None)
+    if not hass.data[DOMAIN]:
+        hass.data.pop(DOMAIN)
         for service in SERVICE_SCHEMAS:
             if hass.services.has_service(DOMAIN, service):
                 hass.services.async_remove(DOMAIN, service)
-    return unload_ok
 
-
-async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload after options change."""
-    await hass.config_entries.async_reload(entry.entry_id)
+    return True
