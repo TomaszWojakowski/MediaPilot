@@ -1,0 +1,37 @@
+play_source:
+  name: Play source
+  description: Play a source from the MediaPilot catalog on the configured player.
+  fields:
+    source_id:
+      name: Source ID
+      required: true
+      selector:
+        text:
+stop:
+  name: Stop
+  description: Stop playback on the configured player.
+next:
+  name: Next source
+  description: Play the next visible source in the configured order.
+previous:
+  name: Previous source
+  description: Play the previous visible source in the configured order.
+refresh:
+  name: Refresh catalog
+  description: Refresh Music Assistant favorites.
+set_preferences:
+  name: Set source preferences
+  description: Save source ordering, pinned sources, and hidden sources.
+  fields:
+    order:
+      name: Order
+      selector:
+        object:
+    pinned:
+      name: Pinned
+      selector:
+        object:
+    hidden:
+      name: Hidden
+      selector:
+        object:

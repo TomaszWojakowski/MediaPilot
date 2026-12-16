@@ -1,37 +1,105 @@
 # MediaPilot
 
-A Home Assistant custom integration and Lovelace card for managing media sources and controlling playback on selected media players.
+A Home Assistant custom integration and Lovelace card for managing media sources and controlling playback on a selected media player.
 
-MediaPilot is intended to provide one place to browse, organize, and play media sources. The initial source provider is Music Assistant; the architecture is designed so that additional providers and manually defined sources can be added later without making Music Assistant a hard dependency of the source model.
+MediaPilot currently imports favorite radio stations and playlists from Music Assistant. Its provider-neutral source model is intended to support additional providers and manually defined sources in later releases.
 
-> **Project status:** design and foundation stage. The integration and Lovelace card are not implemented yet.
+## Current implementation
 
-## Planned capabilities
+- Config flow for selecting a target Home Assistant `media_player`.
+- Music Assistant favorite import for radio stations and playlists.
+- Five-minute default refresh interval (configurable from 60 to 3600 seconds).
+- Catalog sensor with source metadata, player state, and playback metadata.
+- Playback services: play source, stop, next, previous, refresh.
+- Persistent source order, pinned sources, and hidden sources.
+- Lovelace card with search, playback controls, pin/hide, and drag-and-drop ordering.
 
-- Import favorite radio stations and playlists from Music Assistant.
-- Play a selected source on a configured Home Assistant `media_player`.
-- Display current playback information using the target player's state and media attributes.
-- Search and browse the available source catalog.
-- Reorder, pin, and hide sources, with preferences stored by the integration rather than separately in each browser.
-- Provide Home Assistant services so playback can also be controlled from automations and scripts.
-- Keep the source model extensible for future providers and manually configured sources.
+## Requirements
 
-## Design
+- Home Assistant with the MediaPilot custom integration installed.
+- Music Assistant integration configured in Home Assistant, with favorite radio stations and/or playlists.
+- A configured Home Assistant `media_player` entity able to play Music Assistant media identifiers.
 
-See [Project design and assumptions](docs/PROJECT_DESIGN.md) for the initial requirements, architecture boundaries, data model, and open decisions.
+## Installation
 
-## Development
+Copy `custom_components/media_pilot` into the `custom_components` directory of your Home Assistant configuration and restart Home Assistant.
 
-Development takes place on feature branches. The `main` branch is the stable integration branch.
+Add the integration through **Settings → Devices & services → Add integration → MediaPilot**, then select the target media player.
 
-The initial implementation is expected to contain:
+The integration discovers the first configured Music Assistant config entry. It uses Music Assistant's `music_assistant.get_library` action to retrieve favorites. If Music Assistant is not configured, the catalog sensor reports an update error and no favorites can be imported.
 
-- A Home Assistant custom integration under `custom_components/media_pilot/`.
-- A Lovelace card distributed as a frontend JavaScript resource.
-- Documentation and examples for configuration, services, and card setup.
+## Lovelace card
 
-Implementation details and service schemas will be documented as they are finalized.
+After installing and setting up the integration, add this resource under **Settings → Dashboards → Resources**:
+
+- URL: `/media_pilot/media-pilot-card.js`
+- Type: JavaScript module
+
+Then add a manual card:
+
+```yaml
+type: custom:media-pilot-card
+entity: sensor.media_pilot_source_catalog
+title: MediaPilot
+```
+
+The exact entity ID may have a suffix if another entity already uses the suggested ID. Check the entity created by the integration.
+
+The card provides:
+- Current player title, artist, artwork, and playback state (when the player exposes them).
+- Previous, stop, next, and refresh controls.
+- Search across imported sources.
+- Pin and hide controls.
+- An Organize mode for drag-and-drop ordering.
+
+The catalog and organization preferences are stored by the integration, so they are shared across clients.
+
+## Services
+
+All services are in the `media_pilot` domain.
+
+### `media_pilot.play_source`
+
+```yaml
+action: media_pilot.play_source
+data:
+  source_id: "SOURCE_ID_FROM_SENSOR"
+```
+
+### `media_pilot.stop`, `media_pilot.next`, `media_pilot.previous`, `media_pilot.refresh`
+
+```yaml
+action: media_pilot.next
+```
+
+### `media_pilot.set_preferences`
+
+Pass one or more complete preference lists. IDs not present in the current catalog are ignored.
+
+```yaml
+action: media_pilot.set_preferences
+data:
+  order:
+    - "source-id-1"
+    - "source-id-2"
+  pinned:
+    - "source-id-1"
+  hidden:
+    - "source-id-2"
+```
+
+The source catalog is exposed as attributes of the MediaPilot source catalog sensor:
+- `sources`
+- `preferences` (`order`, `pinned`, `hidden`)
+- `player_entity`
+- `playback`
+
+## Development and design
+
+See [docs/PROJECT_DESIGN.md](docs/PROJECT_DESIGN.md) for the architecture and [docs/INSTALLATION_AND_TESTING.md](docs/INSTALLATION_AND_TESTING.md) for validation steps and known limitations.
+
+Development takes place on feature branches; do not make feature changes directly on `main`.
 
 ## License
 
-MediaPilot is distributed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
+GNU General Public License v3.0. See [LICENSE](LICENSE).
