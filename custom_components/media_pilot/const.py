@@ -1,11 +1,8 @@
 """Constants for MediaPilot."""
-from __future__ import annotations
-
 from homeassistant.const import Platform
 
 DOMAIN = "media_pilot"
 PLATFORMS = [Platform.SENSOR]
-CONF_PLAYER = "player_entity"
 CONF_REFRESH_INTERVAL = "refresh_interval"
 DEFAULT_REFRESH_INTERVAL = 300
 MIN_REFRESH_INTERVAL = 60
@@ -19,6 +16,7 @@ SERVICE_PREVIOUS = "previous"
 SERVICE_REFRESH = "refresh"
 SERVICE_SET_PREFERENCES = "set_preferences"
 ATTR_SOURCE_ID = "source_id"
+ATTR_ENTITY_ID = "entity_id"
 ATTR_ORDER = "order"
 ATTR_PINNED = "pinned"
 ATTR_HIDDEN = "hidden"
