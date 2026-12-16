@@ -34,6 +34,8 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.sources: list[dict[str, Any]] = []
         # Last source started by MediaPilot, tracked independently per player.
         self.current_sources: dict[str, str] = {}
+        # Players stopped through MediaPilot must not reuse stale media_content_id.
+        self._stopped_players: set[str] = set()
         # Per-player debounced navigation state.
         self._step_targets: dict[str, str] = {}
         self._step_revisions: dict[str, int] = {}
@@ -185,6 +187,7 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 f"Unsupported MediaPilot source type: {media_type}"
             )
         await self._async_call_source(source, entity_id)
+        self._stopped_players.discard(entity_id)
         self.current_sources[entity_id] = source_id
         self.async_set_updated_data(self._build_data())
 
@@ -222,7 +225,10 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
         # Clear the catalog selection only after the player accepted STOP.
+        # Also remember the reset explicitly: Home Assistant may retain the old
+        # media_content_id while stopped, and NEXT must ignore that stale value.
         self.current_sources.pop(entity_id, None)
+        self._stopped_players.add(entity_id)
         self.async_set_updated_data(self._build_data())
 
     async def async_step_source(self, step: int, entity_id: str) -> None:
@@ -231,20 +237,26 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not visible:
             raise HomeAssistantError("There are no MediaPilot sources")
 
-        base_id = self._step_targets.get(entity_id) or self.current_sources.get(entity_id)
-        current_index = next(
-            (index for index, item in enumerate(visible)
-             if item["source_id"] == base_id),
-            None,
-        )
-        if current_index is None:
-            player = self.hass.states.get(entity_id)
-            content_id = player.attributes.get("media_content_id") if player else None
+        # After an explicit STOP, ignore media_content_id because HA can keep
+        # the previous URI in the entity attributes even though playback stopped.
+        if entity_id in self._stopped_players:
+            current_index = -1 if step > 0 else 0
+            self._stopped_players.discard(entity_id)
+        else:
+            base_id = self._step_targets.get(entity_id) or self.current_sources.get(entity_id)
             current_index = next(
                 (index for index, item in enumerate(visible)
-                 if item["provider_id"] == content_id),
-                -1 if step > 0 else 0,
+                 if item["source_id"] == base_id),
+                None,
             )
+            if current_index is None:
+                player = self.hass.states.get(entity_id)
+                content_id = player.attributes.get("media_content_id") if player else None
+                current_index = next(
+                    (index for index, item in enumerate(visible)
+                     if item["provider_id"] == content_id),
+                    -1 if step > 0 else 0,
+                )
 
         target = visible[(current_index + step) % len(visible)]
         self._step_targets[entity_id] = target["source_id"]
