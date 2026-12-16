@@ -274,50 +274,56 @@ class MediaPilotCard extends HTMLElement {
 
     list.querySelectorAll(".source").forEach(row => row.classList.add("organizing"));
 
-    // Capture on the stationary list, never on a row/handle that gets reparented.
+    // Keep the gesture on the card host. Rows are moved during sorting, so
+    // neither the handle nor the list is a safe pointer-capture target.
     list.onpointerdown = event => {
-      const handle = event.target.closest?.(".drag-handle");
+      const path = event.composedPath?.() || [event.target];
+      const handle = path.find(node => node?.classList?.contains("drag-handle"));
       if (!handle || !this._edit || (event.pointerType === "mouse" && event.button !== 0)) return;
       const row = handle.closest(".source");
       if (!row) return;
+
       event.preventDefault();
       event.stopPropagation();
       this._pointerDrag = {
         id: row.dataset.id,
         pointerId: event.pointerId,
         list,
-        moved: false,
-        startX: event.clientX,
-        startY: event.clientY
+        moved: false
       };
-      try {
-        list.setPointerCapture(event.pointerId);
-      } catch (_) {
-        // The list-level handlers still work in browsers without pointer capture.
-      }
       row.classList.add("dragging");
+      try {
+        this.setPointerCapture(event.pointerId);
+      } catch (_) {
+        // Pointer events can still bubble to the card host in older browsers.
+      }
     };
 
-    list.onpointermove = event => {
+    this.onpointermove = event => {
       const drag = this._pointerDrag;
       if (!drag || drag.pointerId !== event.pointerId) return;
       event.preventDefault();
 
-      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".source");
-      if (target && target.parentElement === list && target.dataset.id !== drag.id) {
-        const draggedRow = [...list.querySelectorAll(".source")]
-          .find(item => item.dataset.id === drag.id);
-        if (!draggedRow) return;
-        const rect = target.getBoundingClientRect();
-        const before = event.clientY < rect.top + rect.height / 2;
-        const reference = before ? target : target.nextSibling;
-        if (reference !== draggedRow && reference !== draggedRow.nextSibling) {
-          list.insertBefore(draggedRow, reference);
-          drag.moved = true;
+      const rows = [...list.querySelectorAll(".source")];
+      const draggedRow = rows.find(item => item.dataset.id === drag.id);
+      if (!draggedRow) return;
+
+      // Find the insertion point from row geometry instead of elementFromPoint.
+      // This remains reliable while pointer capture retargets pointer events.
+      const otherRows = rows.filter(item => item !== draggedRow);
+      let reference = null;
+      for (const row of otherRows) {
+        const rect = row.getBoundingClientRect();
+        if (event.clientY < rect.top + rect.height / 2) {
+          reference = row;
+          break;
         }
-        list.querySelectorAll(".source").forEach(item =>
-          item.classList.toggle("drop-target", item === target)
-        );
+      }
+
+      const currentNext = draggedRow.nextElementSibling;
+      if (reference !== currentNext) {
+        list.insertBefore(draggedRow, reference);
+        drag.moved = true;
       }
 
       const bounds = list.getBoundingClientRect();
@@ -333,6 +339,11 @@ class MediaPilotCard extends HTMLElement {
       list.querySelectorAll(".source").forEach(item =>
         item.classList.remove("dragging", "drop-target")
       );
+      try {
+        if (this.hasPointerCapture(event.pointerId)) this.releasePointerCapture(event.pointerId);
+      } catch (_) {
+        // The pointer may already have been released by the browser.
+      }
       if (!drag.moved) return;
 
       const visibleOrder = [...list.querySelectorAll(".source")].map(item => item.dataset.id);
@@ -349,8 +360,9 @@ class MediaPilotCard extends HTMLElement {
       this._call("set_preferences", { order: [...visibleOrder, ...remaining] });
     };
 
-    list.onpointerup = finish;
-    list.onpointercancel = finish;
+    this.onpointerup = finish;
+    this.onpointercancel = finish;
+    this.ongotpointercapture = () => {};
   }
 
   static getConfigElement() { return document.createElement("div"); }
