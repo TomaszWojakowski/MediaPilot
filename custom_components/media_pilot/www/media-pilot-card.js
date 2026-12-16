@@ -34,15 +34,27 @@ class MediaPilotCard extends HTMLElement {
         .localeCompare(b.attributes.friendly_name || b.entity_id));
   }
 
+  _thisDevicePlayerId() {
+    const browser = window.browser_mod;
+    const direct = browser?.browserEntities?.player?.entity_id;
+    if (direct && this._hass.states[direct]) return direct;
+    const browserId = browser?.browserID;
+    if (!browserId) return null;
+    const slug = String(browserId).toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
+    const candidate = "media_player." + slug;
+    return this._hass.states[candidate] ? candidate : null;
+  }
+
   _playerId() {
+    if (this._selectedPlayer === "__this_device__") return this._thisDevicePlayerId();
     const players = this._playerEntities();
     if (players.some(player => player.entity_id === this._selectedPlayer)) return this._selectedPlayer;
     const configured = this.config.default_player || this.config.player;
     this._selectedPlayer = players.some(player => player.entity_id === configured)
-      ? configured : (players[0]?.entity_id || null);
-    return this._selectedPlayer;
+      ? configured : (players[0]?.entity_id || (this._thisDevicePlayerId() ? "__this_device__" : null));
+    return this._selectedPlayer === "__this_device__"
+      ? this._thisDevicePlayerId() : this._selectedPlayer;
   }
-
   _esc(value) {
     return String(value ?? "").replace(/[&<>"']/g, c => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -171,7 +183,8 @@ class MediaPilotCard extends HTMLElement {
       sources: sources.map(s => [s.source_id, s.name, s.media_type, s.image]),
       order: prefs.order || [],
       players: players.map(p => [p.entity_id, p.attributes.friendly_name]),
-      selected: playerId, edit: this._edit, filter: this._filter, title: this.config.title
+      thisDevice: this._thisDevicePlayerId(),
+      selected: this._selectedPlayer, edit: this._edit, filter: this._filter, title: this.config.title
     });
     if (!force && key === this._renderKey) {
       this._updatePlayback();
@@ -187,10 +200,11 @@ class MediaPilotCard extends HTMLElement {
         </div>
         <div class="player-picker">
           <label for="player">ODTWARZACZ</label>
-          <select id="player" ${players.length ? "" : "disabled"}>
+          <select id="player" ${players.length || this._thisDevicePlayerId() ? "" : "disabled"}>
+            <option value="__this_device__" ${this._selectedPlayer === "__this_device__" ? "selected" : ""} ${this._thisDevicePlayerId() ? "" : "disabled"}>To urządzenie</option>
             ${players.map(item => `<option value="${this._esc(item.entity_id)}" ${item.entity_id === playerId ? "selected" : ""}>${this._esc(item.attributes.friendly_name || item.entity_id)}</option>`).join("")}
           </select>
-          ${players.length ? "" : '<div class="empty-player">Wybierz odtwarzacze w opcjach integracji MediaPilot.</div>'}
+          ${players.length || this._thisDevicePlayerId() ? "" : '<div class="empty-player">Wybierz odtwarzacze w opcjach integracji MediaPilot lub zarejestruj przeglądarkę w Browser Mod.</div>'}
         </div>
         <div class="now">
           <div class="now-media">${this._cover(null, "now-cover")}</div>
