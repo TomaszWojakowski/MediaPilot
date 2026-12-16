@@ -1,5 +1,5 @@
 /* MediaPilot Lovelace card — stable shared catalog and configured players. */
-const CARD_VERSION = "0.1.0-beta.6";
+const CARD_VERSION = "0.1.0-beta.7";
 
 class MediaPilotCard extends HTMLElement {
   setConfig(config) {
@@ -271,66 +271,86 @@ class MediaPilotCard extends HTMLElement {
   _bindPointerReorder() {
     const list = this.querySelector(".sources");
     if (!list || !this._edit) return;
+
     list.querySelectorAll(".source").forEach(row => row.classList.add("organizing"));
-    list.querySelectorAll(".drag-handle").forEach(handle => {
-      handle.onpointerdown = event => {
-        if (!this._edit || event.button > 0) return;
-        event.preventDefault();
-        event.stopPropagation();
-        const row = handle.closest(".source");
-        if (!row) return;
-        this._pointerDrag = {
-          id: row.dataset.id,
-          pointerId: event.pointerId,
-          handle,
-          list,
-          moved: false
-        };
-        handle.setPointerCapture?.(event.pointerId);
-        row.classList.add("dragging");
+
+    // Capture on the stationary list, never on a row/handle that gets reparented.
+    list.onpointerdown = event => {
+      const handle = event.target.closest?.(".drag-handle");
+      if (!handle || !this._edit || (event.pointerType === "mouse" && event.button !== 0)) return;
+      const row = handle.closest(".source");
+      if (!row) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this._pointerDrag = {
+        id: row.dataset.id,
+        pointerId: event.pointerId,
+        list,
+        moved: false,
+        startX: event.clientX,
+        startY: event.clientY
       };
-      handle.onpointermove = event => {
-        const drag = this._pointerDrag;
-        if (!drag || drag.pointerId !== event.pointerId) return;
-        event.preventDefault();
-        const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".source");
-        if (target && target.parentElement === list && target.dataset.id !== drag.id) {
-          const rect = target.getBoundingClientRect();
-          const before = event.clientY < rect.top + rect.height / 2;
-          list.insertBefore(drag.handle.closest(".source"), before ? target : target.nextSibling);
+      try {
+        list.setPointerCapture(event.pointerId);
+      } catch (_) {
+        // The list-level handlers still work in browsers without pointer capture.
+      }
+      row.classList.add("dragging");
+    };
+
+    list.onpointermove = event => {
+      const drag = this._pointerDrag;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      event.preventDefault();
+
+      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".source");
+      if (target && target.parentElement === list && target.dataset.id !== drag.id) {
+        const draggedRow = [...list.querySelectorAll(".source")]
+          .find(item => item.dataset.id === drag.id);
+        if (!draggedRow) return;
+        const rect = target.getBoundingClientRect();
+        const before = event.clientY < rect.top + rect.height / 2;
+        const reference = before ? target : target.nextSibling;
+        if (reference !== draggedRow && reference !== draggedRow.nextSibling) {
+          list.insertBefore(draggedRow, reference);
           drag.moved = true;
-          list.querySelectorAll(".source").forEach(item => item.classList.toggle("drop-target", item === target));
         }
-        const bounds = list.getBoundingClientRect();
-        const edge = 38;
-        if (event.clientY < bounds.top + edge) list.scrollTop -= 12;
-        else if (event.clientY > bounds.bottom - edge) list.scrollTop += 12;
-      };
-      const finish = event => {
-        const drag = this._pointerDrag;
-        if (!drag || drag.pointerId !== event.pointerId) return;
-        this._pointerDrag = null;
-        list.querySelectorAll(".source").forEach(item => {
-          item.classList.remove("dragging", "drop-target");
-        });
-        if (!drag.moved) return;
-        const visibleOrder = [...list.querySelectorAll(".source")].map(item => item.dataset.id);
-        const entity = this._hass.states[this.config.entity];
-        const allSources = entity?.attributes?.sources || [];
-        const oldOrder = entity?.attributes?.preferences?.order || [];
-        const visible = new Set(visibleOrder);
-        const remaining = oldOrder.filter(id => !visible.has(id));
-        for (const source of allSources) {
-          if (!visible.has(source.source_id) && !remaining.includes(source.source_id)) {
-            remaining.push(source.source_id);
-          }
+        list.querySelectorAll(".source").forEach(item =>
+          item.classList.toggle("drop-target", item === target)
+        );
+      }
+
+      const bounds = list.getBoundingClientRect();
+      const edge = 42;
+      if (event.clientY < bounds.top + edge) list.scrollTop -= 14;
+      else if (event.clientY > bounds.bottom - edge) list.scrollTop += 14;
+    };
+
+    const finish = event => {
+      const drag = this._pointerDrag;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      this._pointerDrag = null;
+      list.querySelectorAll(".source").forEach(item =>
+        item.classList.remove("dragging", "drop-target")
+      );
+      if (!drag.moved) return;
+
+      const visibleOrder = [...list.querySelectorAll(".source")].map(item => item.dataset.id);
+      const entity = this._hass.states[this.config.entity];
+      const allSources = entity?.attributes?.sources || [];
+      const oldOrder = entity?.attributes?.preferences?.order || [];
+      const visible = new Set(visibleOrder);
+      const remaining = oldOrder.filter(id => !visible.has(id));
+      for (const source of allSources) {
+        if (!visible.has(source.source_id) && !remaining.includes(source.source_id)) {
+          remaining.push(source.source_id);
         }
-        this._call("set_preferences", { order: [...visibleOrder, ...remaining] });
-      };
-      handle.onpointerup = finish;
-      handle.onpointercancel = finish;
-      handle.onlostpointercapture = finish;
-    });
+      }
+      this._call("set_preferences", { order: [...visibleOrder, ...remaining] });
+    };
+
+    list.onpointerup = finish;
+    list.onpointercancel = finish;
   }
 
   static getConfigElement() { return document.createElement("div"); }
