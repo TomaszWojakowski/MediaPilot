@@ -2,12 +2,12 @@
 
 A Home Assistant custom integration and Lovelace card for managing one shared media-source catalog and controlling a configured set of Home Assistant media players.
 
-## Beta 0.1.0-beta.8
+## Beta 0.1.0-beta.9
 
 - One MediaPilot integration entry owns the shared Music Assistant favorites catalog.
 - One shared source order is used by every MediaPilot card.
-- Choose the media players exposed by MediaPilot in **Settings → Devices & services → MediaPilot → Configure**.
-- Each card can select one of those configured players; a card's `default_player` is used as its initial selection.
+- Choose the media players exposed by MediaPilot in **Settings → Devices & services → MediaPilot → Configure**. The card lists only explicitly selected players; the initial selection is empty.
+- Each card can select one of those configured players or **To urządzenie**, which targets the current registered Browser Mod browser's media player. A card's `default_player` is used as its initial selection when it is among configured players.
 - Playback metadata is read from the selected player.
 - The card provides previous, play/stop, and next controls, all targeting the selected player.
 - Next/previous follow the shared catalog order and resolve the current source using the selected player's own `media_content_id`.
@@ -46,7 +46,7 @@ The `default_player` is selected when the card first loads, provided it is inclu
 
 ### Organizing sources
 
-Select **Organizuj** to show touch-friendly drag handles. Press and hold a handle, then move the source to its desired position; the list scrolls automatically when dragging near its edges. Release to save the order, then select **Zakończ**. Reordering uses Pointer Events captured by the card host, which remains stationary while rows are moved. The insertion position is calculated from row geometry rather than hit-testing under pointer capture. It supports mouse, touch, and stylus input. The order is shared by all MediaPilot cards and is used by next/previous navigation. The card does not provide pinning, hiding, or a manual refresh button.
+For **To urządzenie**, register the current browser as a device in Browser Mod and enable its media_player entity. Browser Mod may require a user interaction before browser audio can start.\n\nSelect **Organizuj** to show touch-friendly drag handles. Press and hold a handle, then move the source to its desired position; the list scrolls automatically when dragging near its edges. Release to save the order, then select **Zakończ**. Reordering uses Pointer Events captured by the card host, which remains stationary while rows are moved. The insertion position is calculated from row geometry rather than hit-testing under pointer capture. It supports mouse, touch, and stylus input. The order is shared by all MediaPilot cards and is used by next/previous navigation. The card does not provide pinning, hiding, or a manual refresh button.
 
 ## Services
 
