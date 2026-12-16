@@ -2,7 +2,7 @@
 
 ## Installation
 
-1. Install the MediaPilot repository from the Home Assistant Marketplace, or copy `custom_components/media_pilot` into Home Assistant's `config/custom_components/` directory.
+1. For this beta, copy `custom_components/media_pilot` from the `fix/beta-release-readiness` branch into Home Assistant's `config/custom_components/` directory. No Marketplace release has been published yet.
 2. Restart Home Assistant if you installed the files manually.
 3. Confirm Music Assistant is configured and its Home Assistant integration is loaded.
 4. Add MediaPilot from **Settings → Devices & services → Add integration**.
