@@ -201,16 +201,16 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError("There are no MediaPilot sources")
         player = self.hass.states.get(entity_id)
         content_id = player.attributes.get("media_content_id") if player else None
-        remembered_id = self.current_sources.get(entity_id)
         current_index = next(
             (index for index, item in enumerate(visible)
-             if item["source_id"] == remembered_id),
+             if item["provider_id"] == content_id),
             None,
         )
         if current_index is None:
+            remembered_id = self.current_sources.get(entity_id)
             current_index = next(
                 (index for index, item in enumerate(visible)
-                 if item["provider_id"] == content_id),
+                 if item["source_id"] == remembered_id),
                 -1 if step > 0 else 0,
             )
         target = visible[(current_index + step) % len(visible)]
