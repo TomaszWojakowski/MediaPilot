@@ -63,8 +63,9 @@ class MediaPilotCard extends HTMLElement {
     const prefs = attrs.preferences || { order: [], pinned: [], hidden: [] };
     const playback = attrs.playback || {};
     const query = this._filter.toLocaleLowerCase();
+    // In Organize mode, keep hidden entries visible so they can be unhidden.
     const visible = sources.filter(s =>
-      !(prefs.hidden || []).includes(s.source_id) &&
+      (this._edit || !(prefs.hidden || []).includes(s.source_id)) &&
       (s.name || "").toLocaleLowerCase().includes(query)
     );
     const current = sources.find(s => s.provider_id === playback.content_id);
