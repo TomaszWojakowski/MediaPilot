@@ -66,6 +66,8 @@ class MediaPilotCard extends HTMLElement {
     const byId = new Map(sources.map(s => [s.source_id, s]));
     const ordered = order.map(id => byId.get(id)).filter(Boolean);
     for (const source of sources) if (!ordered.some(item => item.source_id === source.source_id)) ordered.push(source);
+    const pinnedIds = new Set(prefs.pinned || []);
+    ordered.sort((a, b) => Number(pinnedIds.has(b.source_id)) - Number(pinnedIds.has(a.source_id)));
     const visible = ordered.filter(s =>
       (this._edit || !(prefs.hidden || []).includes(s.source_id)) &&
       (s.name || "").toLocaleLowerCase().includes(query)
@@ -129,6 +131,7 @@ class MediaPilotCard extends HTMLElement {
       const scrollTop = sourcesEl.scrollTop;
       const orderedNow = order.map(id => byId.get(id)).filter(Boolean);
       for (const source of sources) if (!orderedNow.some(item => item.source_id === source.source_id)) orderedNow.push(source);
+      orderedNow.sort((a, b) => Number(pinnedIds.has(b.source_id)) - Number(pinnedIds.has(a.source_id)));
       const filtered = orderedNow.filter(s =>
         (this._edit || !(prefs.hidden || []).includes(s.source_id)) &&
         (s.name || "").toLocaleLowerCase().includes(this._filter.toLocaleLowerCase())
