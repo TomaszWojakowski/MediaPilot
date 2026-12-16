@@ -1,23 +1,28 @@
 # MediaPilot
 
-A Home Assistant custom integration and Lovelace card for managing one shared media-source catalog and controlling multiple Home Assistant media players.
+A Home Assistant custom integration and Lovelace card for managing one shared media-source catalog and controlling a configured set of Home Assistant media players.
 
-## Beta 0.1.0-beta.4
+## Beta 0.1.0-beta.5
 
 - One MediaPilot integration entry owns the shared Music Assistant favorites catalog.
-- One shared order, pinned list, and hidden list is used by every card.
-- Each card has a default media player and an in-card selector to switch to any Home Assistant `media_player`.
-- Playback metadata is read directly from the currently selected player.
-- Play, stop, next, and previous always target the selected player. Next/previous resolve the current source from that player's own `media_content_id`.
+- One shared source order is used by every MediaPilot card.
+- Choose the media players exposed by MediaPilot in **Settings → Devices & services → MediaPilot → Configure**.
+- Each card can select one of those configured players; a card's `default_player` is used as its initial selection.
+- Playback metadata is read from the selected player.
+- The card provides previous, play/stop, and next controls, all targeting the selected player.
+- Next/previous follow the shared catalog order and resolve the current source using the selected player's own `media_content_id`.
 - Favorite radio stations and playlists are imported from Music Assistant.
-- Catalog preferences are persisted in Home Assistant storage.
+- Catalog order is persisted in Home Assistant storage.
+- The card avoids rebuilding its DOM for unrelated Home Assistant state updates. Failed artwork URLs are remembered and replaced with a fallback.
 - In Lovelace storage mode, MediaPilot registers and updates its card resource automatically. In YAML resource mode, add the resource manually as described below.
 
 ## Installation
 
-Install this beta through HACS as the repository's default branch (`fix/beta-release-readiness`). The default branch is the beta testing channel; restart Home Assistant after updating.
+Install this beta through HACS using the repository's default branch (`fix/beta-release-readiness`). Restart Home Assistant after updating.
 
-Add MediaPilot once through **Settings → Devices & services → Add integration → MediaPilot**. No player is selected in the integration setup; player selection belongs to the Lovelace card.
+Add MediaPilot once through **Settings → Devices & services → Add integration → MediaPilot**.
+
+After setup, open the MediaPilot integration's **Configure** dialog and select the media players that should appear in MediaPilot. Only selected, currently available `media_player` entities are exposed to the card. If the selection is empty, the card has no player to control.
 
 The integration serves the card at `/media_pilot/media-pilot-card.js`. With Lovelace in storage resource mode, the integration adds the JavaScript module resource automatically. If Lovelace resources are configured in YAML, add this manually:
 
@@ -37,11 +42,15 @@ default_player: media_player.prysznic
 title: MediaPilot
 ```
 
-The `default_player` is selected when the card first loads. The dropdown inside the card can switch to any other Home Assistant media player. Multiple cards can use different defaults, while sharing the same catalog and organization preferences.
+The `default_player` is selected when the card first loads, provided it is included in the integration's configured player list. The selector in the card switches only between players selected in the integration options. Multiple cards can use different defaults while sharing the same catalog and source order.
+
+### Organizing sources
+
+Select **Organizuj** to enable drag and drop. Drag a source to its desired position, then select **Zakończ**. The order is shared by all MediaPilot cards and is used by next/previous navigation. The card does not provide pinning, hiding, or a manual refresh button.
 
 ## Services
 
-Playback actions now require `entity_id`, for example:
+Playback actions require an explicit `entity_id`, for example:
 
 ```yaml
 action: media_pilot.next
@@ -56,13 +65,13 @@ data:
   entity_id: media_player.prysznic
 ```
 
-`media_pilot.stop` and `media_pilot.previous` also require `entity_id`. `media_pilot.refresh` and `media_pilot.set_preferences` operate on the shared catalog and do not require a player.
+`media_pilot.stop` and `media_pilot.previous` also require `entity_id`. `media_pilot.refresh` refreshes the shared catalog. `media_pilot.set_preferences` accepts the shared `order` list.
 
 ## Requirements
 
 - Home Assistant 2024.12 or newer.
 - Music Assistant integration configured in Home Assistant.
-- At least one Home Assistant `media_player` entity able to play Music Assistant library URIs.
+- At least one Home Assistant `media_player` entity able to play Music Assistant library URIs and selected in MediaPilot options.
 
 ## License
 
