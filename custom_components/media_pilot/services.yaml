@@ -1,6 +1,6 @@
 play_source:
   name: Play source
-  description: Play a source from the shared MediaPilot catalog on the selected player.
+  description: Play a source from the shared MediaPilot catalog on a selected player.
   fields:
     source_id:
       name: Source ID
@@ -15,7 +15,7 @@ play_source:
           domain: media_player
 stop:
   name: Stop
-  description: Stop playback on the selected media player.
+  description: Stop playback on a selected media player.
   fields:
     entity_id:
       name: Media player
@@ -25,7 +25,7 @@ stop:
           domain: media_player
 next:
   name: Next source
-  description: Play the next visible source on the selected media player.
+  description: Play the next source in the shared catalog on a selected player.
   fields:
     entity_id:
       name: Media player
@@ -35,7 +35,7 @@ next:
           domain: media_player
 previous:
   name: Previous source
-  description: Play the previous visible source on the selected media player.
+  description: Play the previous source in the shared catalog on a selected player.
   fields:
     entity_id:
       name: Media player
@@ -47,15 +47,11 @@ refresh:
   name: Refresh catalog
   description: Refresh Music Assistant favorites.
 set_preferences:
-  name: Set source preferences
-  description: Save the shared source order, pinned sources, and hidden sources.
+  name: Set source order
+  description: Save the shared order of MediaPilot sources.
   fields:
     order:
       name: Order
-      description: Complete ordered list of source IDs.
-    pinned:
-      name: Pinned
-      description: Complete list of pinned source IDs.
-    hidden:
-      name: Hidden
-      description: Complete list of hidden source IDs.
+      description: Ordered list of source IDs.
+      selector:
+        object:
