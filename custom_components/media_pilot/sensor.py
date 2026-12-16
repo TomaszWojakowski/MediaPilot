@@ -43,7 +43,7 @@ class MediaPilotCatalogSensor(CoordinatorEntity[MediaPilotCoordinator], SensorEn
         data = self.coordinator.data or {}
         configured = self._entry.options.get(CONF_MEDIA_PLAYERS)
         if configured is None:
-            configured = list(self.hass.states.async_entity_ids("media_player"))
+            configured = []
         players = [
             entity_id for entity_id in configured
             if self.hass.states.get(entity_id) is not None
