@@ -2,12 +2,13 @@
 
 A Home Assistant custom integration and Lovelace card for managing one shared media-source catalog and controlling a configured set of Home Assistant media players.
 
-## Beta 0.1.0-beta.9
+## Beta 0.1.0-beta.10
 
 - One MediaPilot integration entry owns the shared Music Assistant favorites catalog.
 - One shared source order is used by every MediaPilot card.
-- Choose the media players exposed by MediaPilot in **Settings → Devices & services → MediaPilot → Configure**. The card lists only explicitly selected players; the initial selection is empty.
-- Each card can select one of those configured players or **To urządzenie**, which targets the current registered Browser Mod browser's media player. A card's `default_player` is used as its initial selection when it is among configured players.
+- Choose the media players exposed by MediaPilot in **Settings → Devices & services → MediaPilot → Configure**. The initial selection is empty.
+- MediaPilot creates one sensor per selected player (for example, `sensor.mediapilot_prysznic`). Each sensor exposes its associated `media_player` entity and the shared source catalog.
+- The card discovers configured players from the `sensor.mediapilot_*` entities. A card's `default_player` is used as its initial selection when it is among configured players.
 - Playback metadata is read from the selected player.
 - The card provides previous, play/stop, and next controls, all targeting the selected player.
 - Next/previous follow the shared catalog order and resolve the current source using the selected player's own `media_content_id`.
@@ -22,7 +23,7 @@ Install this beta through HACS using the repository's default branch (`fix/beta-
 
 Add MediaPilot once through **Settings → Devices & services → Add integration → MediaPilot**.
 
-After setup, open the MediaPilot integration's **Configure** dialog and select the media players that should appear in MediaPilot. Only selected, currently available `media_player` entities are exposed to the card. If the selection is empty, the card has no player to control.
+After setup, open the MediaPilot integration's **Configure** dialog and select the media players that should appear in MediaPilot. MediaPilot creates one `sensor.mediapilot_*` entity for each selected, currently available player. The card builds its player selector from these sensors. If the selection is empty, no player sensors are created.
 
 The integration serves the card at `/media_pilot/media-pilot-card.js`. With Lovelace in storage resource mode, the integration adds the JavaScript module resource automatically. If Lovelace resources are configured in YAML, add this manually:
 
@@ -37,12 +38,11 @@ lovelace:
 
 ```yaml
 type: custom:media-pilot-card
-entity: sensor.mediapilot_source_catalog
 default_player: media_player.prysznic
 title: MediaPilot
 ```
 
-The `default_player` is selected when the card first loads, provided it is included in the integration's configured player list. The selector in the card switches only between players selected in the integration options. Multiple cards can use different defaults while sharing the same catalog and source order.
+The `entity` option is no longer required. The card discovers player sensors automatically. The `default_player` is selected when the card first loads, provided it is included in the integration's configured player list. Multiple cards can use different defaults while sharing the same catalog and source order.
 
 ### Organizing sources
 
