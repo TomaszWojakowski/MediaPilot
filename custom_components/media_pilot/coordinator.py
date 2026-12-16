@@ -209,9 +209,21 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     async def async_stop(self, entity_id: str) -> None:
+        """Stop playback and reset MediaPilot's selected catalog position."""
+        # Discard any debounced navigation so it cannot start a station after STOP.
+        self._step_targets.pop(entity_id, None)
+        self._step_revisions[entity_id] = self._step_revisions.get(entity_id, 0) + 1
+        task = self._step_tasks.pop(entity_id, None)
+        if task is not None and not task.done():
+            task.cancel()
+
         await self.hass.services.async_call(
             "media_player", "media_stop", {"entity_id": entity_id}, blocking=True
         )
+
+        # Clear the catalog selection only after the player accepted STOP.
+        self.current_sources.pop(entity_id, None)
+        self.async_set_updated_data(self._build_data())
 
     async def async_step_source(self, step: int, entity_id: str) -> None:
         """Debounce rapid NEXT/PREVIOUS clicks and play only the final target."""
