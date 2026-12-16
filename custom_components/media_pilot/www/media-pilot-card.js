@@ -62,7 +62,11 @@ class MediaPilotCard extends HTMLElement {
     const prefs = attrs.preferences || { order: [], pinned: [], hidden: [] };
     const playback = attrs.playback || {};
     const query = this._filter.toLocaleLowerCase();
-    const visible = sources.filter(s =>
+    const order = prefs.order || [];
+    const byId = new Map(sources.map(s => [s.source_id, s]));
+    const ordered = order.map(id => byId.get(id)).filter(Boolean);
+    for (const source of sources) if (!ordered.some(item => item.source_id === source.source_id)) ordered.push(source);
+    const visible = ordered.filter(s =>
       (this._edit || !(prefs.hidden || []).includes(s.source_id)) &&
       (s.name || "").toLocaleLowerCase().includes(query)
     );
@@ -120,12 +124,24 @@ class MediaPilotCard extends HTMLElement {
     const search = this.querySelector("#search");
     search.oninput = e => {
       this._filter = e.target.value;
-      const pos = search.selectionStart;
-      this.render();
-      const next = this.querySelector("#search");
-      next.focus();
-      next.setSelectionRange(pos, pos);
+      const pos = e.target.selectionStart;
+      const sourcesEl = this.querySelector(".sources");
+      const scrollTop = sourcesEl.scrollTop;
+      const orderedNow = order.map(id => byId.get(id)).filter(Boolean);
+      for (const source of sources) if (!orderedNow.some(item => item.source_id === source.source_id)) orderedNow.push(source);
+      const filtered = orderedNow.filter(s =>
+        (this._edit || !(prefs.hidden || []).includes(s.source_id)) &&
+        (s.name || "").toLocaleLowerCase().includes(this._filter.toLocaleLowerCase())
+      );
+      sourcesEl.innerHTML = filtered.length ? filtered.map(s => this._sourceMarkup(s, prefs, currentId)).join("") : '<div class="empty">No matching sources</div>';
+      sourcesEl.scrollTop = scrollTop;
+      this._bindSourceRows(prefs, sources, order);
+      search.setSelectionRange(pos, pos);
     };
+    this._bindSourceRows(prefs, sources, order);
+  }
+
+  _bindSourceRows(prefs, sources, order) {
     this.querySelectorAll(".source").forEach(row => {
       const id = row.dataset.id;
       row.querySelector(".source-main").onclick = () => {
@@ -146,11 +162,13 @@ class MediaPilotCard extends HTMLElement {
       row.ondrop = e => {
         e.preventDefault();
         if (!this._edit || !this._dragId || this._dragId === id) return;
-        const order = (prefs.order || sources.map(s => s.source_id)).filter(x => x !== this._dragId);
-        const index = order.indexOf(id);
-        order.splice(index < 0 ? order.length : index, 0, this._dragId);
+        const nextOrder = [...order];
+        const from = nextOrder.indexOf(this._dragId);
+        if (from >= 0) nextOrder.splice(from, 1);
+        const to = nextOrder.indexOf(id);
+        nextOrder.splice(to < 0 ? nextOrder.length : to, 0, this._dragId);
         this._dragId = null;
-        this._call("set_preferences", { order });
+        this._call("set_preferences", { order: nextOrder });
       };
     });
   }
