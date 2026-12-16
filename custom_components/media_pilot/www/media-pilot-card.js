@@ -1,5 +1,5 @@
 /* MediaPilot Lovelace card — stable shared catalog and configured players. */
-const CARD_VERSION = "0.1.0-beta.13";
+const CARD_VERSION = "0.1.0-beta.14";
 
 class MediaPilotCard extends HTMLElement {
   setConfig(config) {
@@ -127,8 +127,8 @@ class MediaPilotCard extends HTMLElement {
     const sources = entity?.attributes?.sources || [];
     const player = this._hass.states[this._playerId()];
     const currentId = entity?.attributes?.current_source_id;
-    const current = sources.find(source => source.provider_id === player?.attributes?.media_content_id)
-      || sources.find(source => source.source_id === currentId);
+    const current = sources.find(source => source.source_id === currentId)
+      || sources.find(source => source.provider_id === player?.attributes?.media_content_id);
     const list = this.querySelector(".sources");
     if (!list) return;
     const visible = this._visibleSources();
@@ -148,8 +148,8 @@ class MediaPilotCard extends HTMLElement {
     const entity = this._catalog();
     const sources = entity?.attributes?.sources || [];
     const currentId = entity?.attributes?.current_source_id;
-    const current = sources.find(source => source.provider_id === attrs.media_content_id)
-      || sources.find(source => source.source_id === currentId);
+    const current = sources.find(source => source.source_id === currentId)
+      || sources.find(source => source.provider_id === attrs.media_content_id);
     const state = player?.state || "unavailable";
     const nowLabel = this.querySelector(".now-label");
     const nowTitle = this.querySelector(".now-title");
