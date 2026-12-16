@@ -121,7 +121,11 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ).hexdigest()[:16]
         image = item.get("image") or item.get("image_url")
         if isinstance(image, list):
-            image = image[0].get("path") if image and isinstance(image[0], dict) else None
+            image = image[0] if image else None
+        if isinstance(image, dict):
+            image = image.get("path") or image.get("url")
+        if not isinstance(image, str):
+            image = None
         return {
             "source_id": source_id, "provider": "music_assistant",
             "provider_id": provider_id, "media_type": media_type,
