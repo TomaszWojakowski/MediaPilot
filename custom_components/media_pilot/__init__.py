@@ -20,7 +20,7 @@ _LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 CARD_URL = "/media_pilot/media-pilot-card.js"
-CARD_RESOURCE_URL = f"{CARD_URL}?v=0.1.0-beta.16"
+CARD_RESOURCE_URL = f"{CARD_URL}?v=0.1.0-beta.17"
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
