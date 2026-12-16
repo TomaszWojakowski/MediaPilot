@@ -65,4 +65,5 @@ class MediaPilotPlayerCatalogSensor(CoordinatorEntity[MediaPilotCoordinator], Se
             "media_player": self._player_entity_id,
             "sources": data.get("sources", []),
             "preferences": data.get("preferences", {}),
+            "current_source_id": self.coordinator.current_sources.get(self._player_entity_id),
         }
