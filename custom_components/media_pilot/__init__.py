@@ -8,45 +8,22 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 
-from .const import (
-    ATTR_HIDDEN,
-    ATTR_ORDER,
-    ATTR_PINNED,
-    ATTR_SOURCE_ID,
-    DOMAIN,
-    PLATFORMS,
-    SERVICE_NEXT,
-    SERVICE_PLAY_SOURCE,
-    SERVICE_PREVIOUS,
-    SERVICE_REFRESH,
-    SERVICE_SET_PREFERENCES,
-    SERVICE_STOP,
-)
+from .const import DOMAIN, PLATFORMS
 from .coordinator import MediaPilotCoordinator
+from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
 
-SERVICE_SCHEMAS = {
-    SERVICE_PLAY_SOURCE: vol.Schema({vol.Required(ATTR_SOURCE_ID): cv.string}),
-    SERVICE_STOP: vol.Schema({}),
-    SERVICE_NEXT: vol.Schema({}),
-    SERVICE_PREVIOUS: vol.Schema({}),
-    SERVICE_REFRESH: vol.Schema({}),
-    SERVICE_SET_PREFERENCES: vol.Schema(
-        {
-            vol.Optional(ATTR_ORDER): [cv.string],
-            vol.Optional(ATTR_PINNED): [cv.string],
-            vol.Optional(ATTR_HIDDEN): [cv.string],
-        }
-    ),
-}
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
-    """Register the bundled Lovelace card static path."""
+    """Register MediaPilot services and the Lovelace card resource."""
+    async_setup_services(hass)
+
     card_path = Path(__file__).parent / "www" / "media-pilot-card.js"
     if not card_path.is_file():
         _LOGGER.warning("MediaPilot Lovelace card file is missing: %s", card_path)
@@ -69,44 +46,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = MediaPilotCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
-
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-
-    async def play_source(call: ServiceCall) -> None:
-        await coordinator.async_play_source(call.data[ATTR_SOURCE_ID])
-
-    async def stop(call: ServiceCall) -> None:
-        await coordinator.async_stop()
-
-    async def next_source(call: ServiceCall) -> None:
-        await coordinator.async_step_source(1)
-
-    async def previous_source(call: ServiceCall) -> None:
-        await coordinator.async_step_source(-1)
-
-    async def refresh(call: ServiceCall) -> None:
-        await coordinator.async_request_refresh()
-
-    async def set_preferences(call: ServiceCall) -> None:
-        await coordinator.async_set_preferences(
-            order=call.data.get(ATTR_ORDER),
-            pinned=call.data.get(ATTR_PINNED),
-            hidden=call.data.get(ATTR_HIDDEN),
-        )
-
-    handlers = {
-        SERVICE_PLAY_SOURCE: play_source,
-        SERVICE_STOP: stop,
-        SERVICE_NEXT: next_source,
-        SERVICE_PREVIOUS: previous_source,
-        SERVICE_REFRESH: refresh,
-        SERVICE_SET_PREFERENCES: set_preferences,
-    }
-    for service, handler in handlers.items():
-        hass.services.async_register(
-            DOMAIN, service, handler, schema=SERVICE_SCHEMAS[service]
-        )
-
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     return True
 
@@ -117,7 +57,7 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a config entry and its services."""
+    """Unload a MediaPilot config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if not unload_ok:
         return False
@@ -125,8 +65,4 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN].pop(entry.entry_id, None)
     if not hass.data[DOMAIN]:
         hass.data.pop(DOMAIN)
-        for service in SERVICE_SCHEMAS:
-            if hass.services.has_service(DOMAIN, service):
-                hass.services.async_remove(DOMAIN, service)
-
     return True
