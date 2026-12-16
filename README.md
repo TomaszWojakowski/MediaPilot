@@ -22,7 +22,7 @@ MediaPilot currently imports favorite radio stations and playlists from Music As
 
 ## Installation
 
-Install MediaPilot from the Home Assistant Marketplace, or copy `custom_components/media_pilot` into the `custom_components` directory of your Home Assistant configuration and restart Home Assistant.
+For this beta, install manually: copy `custom_components/media_pilot` from the `fix/beta-release-readiness` branch into the `custom_components` directory of your Home Assistant configuration and restart Home Assistant. A Marketplace release has not been published yet.
 
 Add the integration through **Settings → Devices & services → Add integration → MediaPilot**, then select the target media player.
 
