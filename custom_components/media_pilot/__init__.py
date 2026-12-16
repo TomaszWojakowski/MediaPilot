@@ -20,7 +20,7 @@ _LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 CARD_URL = "/media_pilot/media-pilot-card.js"
-CARD_RESOURCE_URL = f"{CARD_URL}?v=0.1.0-beta.4"
+CARD_RESOURCE_URL = f"{CARD_URL}?v=0.1.0-beta.5"
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -57,9 +57,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         )
         return True
 
-    # async_get_info loads the collection when necessary and marks it as loaded.
     await resources.async_get_info()
-
     for resource in resources.async_items():
         if resource["url"].split("?", 1)[0] == CARD_URL:
             if resource["url"] != CARD_RESOURCE_URL:
