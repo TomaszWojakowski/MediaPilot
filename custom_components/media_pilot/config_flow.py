@@ -68,10 +68,10 @@ class MediaPilotOptionsFlow(config_entries.OptionsFlow):
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
                     options=[
-                        selector.SelectOptionDict(value=entity_id, label=(
+                        { "value": entity_id, "label": (
                             self.hass.states.get(entity_id).name
                             or entity_id
-                        ))
+                        ) }
                         for entity_id in self.hass.states.async_entity_ids(MEDIA_PLAYER_DOMAIN)
                     ],
                     multiple=True,
