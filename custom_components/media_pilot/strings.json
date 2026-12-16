@@ -9,7 +9,9 @@
         }
       }
     },
-    "abort": {}
+    "abort": {
+      "single_instance_allowed": "MediaPilot is already configured."
+    }
   },
   "options": {
     "step": {
