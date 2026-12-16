@@ -1,9 +1,8 @@
 /* MediaPilot Lovelace card — stable shared catalog and configured players. */
-const CARD_VERSION = "0.1.0-beta.9";
+const CARD_VERSION = "0.1.0-beta.10";
 
 class MediaPilotCard extends HTMLElement {
   setConfig(config) {
-    if (!config.entity) throw new Error("Please define a MediaPilot catalog entity");
     this.config = { title: "MediaPilot", ...config };
     this._filter = "";
     this._edit = false;
@@ -26,34 +25,42 @@ class MediaPilotCard extends HTMLElement {
     return this._hass.callService("media_pilot", service, data);
   }
 
-  _playerEntities() {
-    const entity = this._hass.states[this.config.entity];
-    const ids = entity?.attributes?.players || [];
-    return ids.map(id => this._hass.states[id]).filter(Boolean)
-      .sort((a, b) => (a.attributes.friendly_name || a.entity_id)
-        .localeCompare(b.attributes.friendly_name || b.entity_id));
+  _playerSensors() {
+    return Object.entries(this._hass.states)
+      .filter(([entityId, state]) => entityId.startsWith("sensor.mediapilot_")
+        && typeof state.attributes?.media_player === "string")
+      .map(([entityId, state]) => ({ sensor_entity_id: entityId, media_player: state.attributes.media_player }))
+      .filter(item => this._hass.states[item.media_player]);
   }
 
-  _thisDevicePlayerId() {
-    const browser = window.browser_mod;
-    const direct = browser?.browserEntities?.player?.entity_id;
-    if (direct && this._hass.states[direct]) return direct;
-    const browserId = browser?.browserID;
-    if (!browserId) return null;
-    const slug = String(browserId).toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
-    const candidate = "media_player." + slug;
-    return this._hass.states[candidate] ? candidate : null;
+  _playerEntities() {
+    return this._playerSensors().map(item => {
+      const player = this._hass.states[item.media_player];
+      return { ...player, sensor_entity_id: item.sensor_entity_id };
+    }).sort((a, b) => (a.attributes.friendly_name || a.entity_id)
+      .localeCompare(b.attributes.friendly_name || b.entity_id));
+  }
+
+  _catalogEntityId() {
+    const sensors = this._playerSensors();
+    const selected = sensors.find(item => item.media_player === this._playerId());
+    if (selected) return selected.sensor_entity_id;
+    if (this.config.entity && this._catalog()) return this.config.entity;
+    return sensors[0]?.sensor_entity_id || null;
+  }
+
+  _catalog() {
+    const entityId = this._catalogEntityId();
+    return entityId ? this._hass.states[entityId] : null;
   }
 
   _playerId() {
-    if (this._selectedPlayer === "__this_device__") return this._thisDevicePlayerId();
     const players = this._playerEntities();
     if (players.some(player => player.entity_id === this._selectedPlayer)) return this._selectedPlayer;
     const configured = this.config.default_player || this.config.player;
     this._selectedPlayer = players.some(player => player.entity_id === configured)
-      ? configured : (players[0]?.entity_id || (this._thisDevicePlayerId() ? "__this_device__" : null));
-    return this._selectedPlayer === "__this_device__"
-      ? this._thisDevicePlayerId() : this._selectedPlayer;
+      ? configured : (players[0]?.entity_id || null);
+    return this._selectedPlayer;
   }
   _esc(value) {
     return String(value ?? "").replace(/[&<>"']/g, c => ({
@@ -79,7 +86,7 @@ class MediaPilotCard extends HTMLElement {
   }
 
   _visibleSources() {
-    const entity = this._hass.states[this.config.entity];
+    const entity = this._catalog();
     const attrs = entity?.attributes || {};
     return this._orderedSources(attrs.sources || [], attrs.preferences || {})
       .filter(source => (source.name || "").toLocaleLowerCase()
@@ -116,7 +123,7 @@ class MediaPilotCard extends HTMLElement {
   }
 
   _renderSources() {
-    const entity = this._hass.states[this.config.entity];
+    const entity = this._catalog();
     const sources = entity?.attributes?.sources || [];
     const player = this._hass.states[this._playerId()];
     const current = sources.find(source => source.provider_id === player?.attributes?.media_content_id);
@@ -136,7 +143,7 @@ class MediaPilotCard extends HTMLElement {
     const playerId = this._playerId();
     const player = playerId ? this._hass.states[playerId] : null;
     const attrs = player?.attributes || {};
-    const entity = this._hass.states[this.config.entity];
+    const entity = this._catalog();
     const sources = entity?.attributes?.sources || [];
     const current = sources.find(source => source.provider_id === attrs.media_content_id);
     const state = player?.state || "unavailable";
@@ -173,7 +180,7 @@ class MediaPilotCard extends HTMLElement {
 
   render(force = false) {
     if (!this._hass || !this.config) return;
-    const entity = this._hass.states[this.config.entity];
+    const entity = this._catalog();
     const attrs = entity?.attributes || {};
     const sources = attrs.sources || [];
     const prefs = attrs.preferences || {};
@@ -183,7 +190,6 @@ class MediaPilotCard extends HTMLElement {
       sources: sources.map(s => [s.source_id, s.name, s.media_type, s.image]),
       order: prefs.order || [],
       players: players.map(p => [p.entity_id, p.attributes.friendly_name]),
-      thisDevice: this._thisDevicePlayerId(),
       selected: this._selectedPlayer, edit: this._edit, filter: this._filter, title: this.config.title
     });
     if (!force && key === this._renderKey) {
@@ -200,11 +206,10 @@ class MediaPilotCard extends HTMLElement {
         </div>
         <div class="player-picker">
           <label for="player">ODTWARZACZ</label>
-          <select id="player" ${players.length || this._thisDevicePlayerId() ? "" : "disabled"}>
-            <option value="__this_device__" ${this._selectedPlayer === "__this_device__" ? "selected" : ""} ${this._thisDevicePlayerId() ? "" : "disabled"}>To urządzenie</option>
-            ${players.map(item => `<option value="${this._esc(item.entity_id)}" ${item.entity_id === playerId ? "selected" : ""}>${this._esc(item.attributes.friendly_name || item.entity_id)}</option>`).join("")}
+          <select id="player" ${players.length ? "" : "disabled"}>
+            ${players.map(item => '<option value="' + this._esc(item.entity_id) + '" ' + (item.entity_id === playerId ? "selected" : "") + '>' + this._esc(item.attributes.friendly_name || item.entity_id) + '</option>').join("")}
           </select>
-          ${players.length || this._thisDevicePlayerId() ? "" : '<div class="empty-player">Wybierz odtwarzacze w opcjach integracji MediaPilot lub zarejestruj przeglądarkę w Browser Mod.</div>'}
+          ${players.length ? "" : '<div class="empty-player">Wybierz odtwarzacze w opcjach integracji MediaPilot.</div>'}
         </div>
         <div class="now">
           <div class="now-media">${this._cover(null, "now-cover")}</div>
@@ -361,7 +366,7 @@ class MediaPilotCard extends HTMLElement {
       if (!drag.moved) return;
 
       const visibleOrder = [...list.querySelectorAll(".source")].map(item => item.dataset.id);
-      const entity = this._hass.states[this.config.entity];
+      const entity = this._catalog();
       const allSources = entity?.attributes?.sources || [];
       const oldOrder = entity?.attributes?.preferences?.order || [];
       const visible = new Set(visibleOrder);
@@ -380,7 +385,7 @@ class MediaPilotCard extends HTMLElement {
   }
 
   static getConfigElement() { return document.createElement("div"); }
-  static getStubConfig() { return { entity: "sensor.mediapilot_source_catalog" }; }
+  static getStubConfig() { return {}; }
 }
 
 if (!customElements.get("media-pilot-card")) {
