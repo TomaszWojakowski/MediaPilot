@@ -1,4 +1,4 @@
-"""MediaPilot shared source catalog sensor."""
+"""MediaPilot per-player source catalog sensors."""
 from __future__ import annotations
 
 from homeassistant.components.sensor import SensorEntity
@@ -11,21 +11,35 @@ from .coordinator import MediaPilotCoordinator
 
 
 async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities) -> None:
+    """Create one catalog sensor for every configured media player."""
     coordinator: MediaPilotCoordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([MediaPilotCatalogSensor(coordinator, entry)])
+    configured = entry.options.get(CONF_MEDIA_PLAYERS, [])
+    entities = []
+    for entity_id in configured:
+        player = hass.states.get(entity_id)
+        if player is not None:
+            entities.append(
+                MediaPilotPlayerCatalogSensor(
+                    coordinator, entry, entity_id, player.name or entity_id
+                )
+            )
+    async_add_entities(entities)
 
 
-class MediaPilotCatalogSensor(CoordinatorEntity[MediaPilotCoordinator], SensorEntity):
-    """Expose the shared catalog and the players assigned to MediaPilot."""
+class MediaPilotPlayerCatalogSensor(CoordinatorEntity[MediaPilotCoordinator], SensorEntity):
+    """Expose the shared catalog, associated with one configured player."""
 
     _attr_has_entity_name = True
-    _attr_name = "Source catalog"
     _attr_icon = "mdi:playlist-music"
 
-    def __init__(self, coordinator: MediaPilotCoordinator, entry: ConfigEntry) -> None:
+    def __init__(
+        self, coordinator: MediaPilotCoordinator, entry: ConfigEntry,
+        player_entity_id: str, player_name: str,
+    ) -> None:
         super().__init__(coordinator)
-        self._entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_catalog"
+        self._player_entity_id = player_entity_id
+        self._attr_name = player_name
+        self._attr_unique_id = f"{entry.entry_id}_{player_entity_id}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name="MediaPilot",
@@ -41,15 +55,8 @@ class MediaPilotCatalogSensor(CoordinatorEntity[MediaPilotCoordinator], SensorEn
     @property
     def extra_state_attributes(self):
         data = self.coordinator.data or {}
-        configured = self._entry.options.get(CONF_MEDIA_PLAYERS)
-        if configured is None:
-            configured = []
-        players = [
-            entity_id for entity_id in configured
-            if self.hass.states.get(entity_id) is not None
-        ]
         return {
+            "media_player": self._player_entity_id,
             "sources": data.get("sources", []),
             "preferences": data.get("preferences", {}),
-            "players": players,
         }
