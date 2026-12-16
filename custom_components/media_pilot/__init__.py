@@ -6,21 +6,16 @@ from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers import selector
 
 from .const import (
     ATTR_HIDDEN,
     ATTR_ORDER,
     ATTR_PINNED,
     ATTR_SOURCE_ID,
-    CONF_PLAYER,
-    CONF_REFRESH_INTERVAL,
-    DEFAULT_REFRESH_INTERVAL,
     DOMAIN,
     PLATFORMS,
     SERVICE_NEXT,
@@ -49,15 +44,16 @@ SERVICE_SCHEMAS = {
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
-    """Set up the static card route."""
+    """Register the bundled Lovelace card."""
     card_path = Path(__file__).parent / "www" / "media-pilot-card.js"
     if card_path.is_file():
-        try:
-            hass.http.register_static_path(
-                "/media_pilot/media-pilot-card.js", str(card_path), cache_headers=True
+        await hass.http.async_register_static_paths([
+            StaticPathConfig(
+                "/media_pilot/media-pilot-card.js",
+                str(card_path),
+                cache_headers=True,
             )
-        except (AttributeError, RuntimeError):
-            _LOGGER.debug("Could not register MediaPilot card static path")
+        ])
     return True
 
 
@@ -100,7 +96,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         SERVICE_SET_PREFERENCES: set_preferences,
     }
     for service, handler in handlers.items():
-        hass.services.async_register(DOMAIN, service, handler, schema=SERVICE_SCHEMAS[service])
+        hass.services.async_register(
+            DOMAIN, service, handler, schema=SERVICE_SCHEMAS[service]
+        )
 
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     return True
