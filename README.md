@@ -2,8 +2,10 @@
 
 A Home Assistant custom integration and Lovelace card for managing one shared media-source catalog and controlling a configured set of Home Assistant media players.
 
-## Beta 0.1.0-beta.10
+## Beta 0.1.0-beta.11
 
+- Fixed the options flow crash on current Home Assistant versions; the Configure dialog now uses the config entry provided by Home Assistant.
+- Configured player sensors are created even when a selected player is temporarily unavailable, so the player selection does not silently disappear.
 - One MediaPilot integration entry owns the shared Music Assistant favorites catalog.
 - One shared source order is used by every MediaPilot card.
 - Choose the media players exposed by MediaPilot in **Settings → Devices & services → MediaPilot → Configure**. The initial selection is empty.
@@ -23,7 +25,7 @@ Install this beta through HACS using the repository's default branch (`fix/beta-
 
 Add MediaPilot once through **Settings → Devices & services → Add integration → MediaPilot**.
 
-After setup, open the MediaPilot integration's **Configure** dialog and select the media players that should appear in MediaPilot. MediaPilot creates one `sensor.mediapilot_*` entity for each selected, currently available player. The card builds its player selector from these sensors. If the selection is empty, no player sensors are created.
+After setup, open the MediaPilot integration's **Configure** dialog and select the media players that should appear in MediaPilot. MediaPilot creates one `sensor.mediapilot_*` entity for each selected player. The card builds its player selector from these sensors. If the selection is empty, no player sensors are created.
 
 The integration serves the card at `/media_pilot/media-pilot-card.js`. With Lovelace in storage resource mode, the integration adds the JavaScript module resource automatically. If Lovelace resources are configured in YAML, add this manually:
 
