@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-import voluptuous as vol
+from homeassistant.components import lovelace
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -19,25 +19,55 @@ _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
+CARD_URL = "/media_pilot/media-pilot-card.js"
+CARD_RESOURCE_URL = f"{CARD_URL}?v=0.1.0-beta.4"
+
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
-    """Register MediaPilot services and the Lovelace card resource."""
+    """Set up MediaPilot services, its static card file, and Lovelace resource."""
     async_setup_services(hass)
 
     card_path = Path(__file__).parent / "www" / "media-pilot-card.js"
     if not card_path.is_file():
-        _LOGGER.warning("MediaPilot Lovelace card file is missing: %s", card_path)
+        _LOGGER.error("MediaPilot Lovelace card file is missing: %s", card_path)
         return True
 
     await hass.http.async_register_static_paths(
-        [
-            StaticPathConfig(
-                "/media_pilot/media-pilot-card.js",
-                str(card_path),
-                cache_headers=True,
-            )
-        ]
+        [StaticPathConfig(CARD_URL, str(card_path), cache_headers=True)]
     )
+
+    lovelace_data = hass.data.get(lovelace.LOVELACE_DATA)
+    if lovelace_data is None:
+        _LOGGER.warning("Lovelace is not available; MediaPilot card resource was not registered")
+        return True
+
+    resources = lovelace_data.resources
+    if not isinstance(resources, lovelace.resources.ResourceStorageCollection):
+        _LOGGER.info(
+            "Lovelace resources use YAML mode; add %s manually as a module resource",
+            CARD_URL,
+        )
+        return True
+
+    if resources.store.key != "lovelace_resources" or resources.store.version != 1:
+        _LOGGER.warning("Unsupported Lovelace resource storage; MediaPilot card was not registered")
+        return True
+
+    namespace = f"{CARD_URL}"
+    for resource in resources.async_items() if resources.loaded else []:
+        if resource["url"].split("?", 1)[0] == namespace:
+            if resource["url"] != CARD_RESOURCE_URL:
+                await resources.async_update_item(
+                    resource["id"], {"url": CARD_RESOURCE_URL}
+                )
+                _LOGGER.info("Updated MediaPilot Lovelace card resource")
+            break
+    else:
+        await resources.async_create_item(
+            {"res_type": "module", "url": CARD_RESOURCE_URL}
+        )
+        _LOGGER.info("Registered MediaPilot Lovelace card resource")
+
     return True
 
 
