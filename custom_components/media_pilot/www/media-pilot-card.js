@@ -1,5 +1,5 @@
 /* MediaPilot Lovelace card — shared catalog, selectable player. */
-const CARD_VERSION = "0.1.0-beta.3";
+const CARD_VERSION = "0.1.0-beta.4";
 
 class MediaPilotCard extends HTMLElement {
   setConfig(config) {
