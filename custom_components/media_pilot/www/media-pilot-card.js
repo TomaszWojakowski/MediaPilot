@@ -45,7 +45,7 @@ class MediaPilotCard extends HTMLElement {
     const sensors = this._playerSensors();
     const selected = sensors.find(item => item.media_player === this._playerId());
     if (selected) return selected.sensor_entity_id;
-    if (this.config.entity && this._catalog()) return this.config.entity;
+    if (this.config.entity && this._hass.states[this.config.entity]) return this.config.entity;
     return sensors[0]?.sensor_entity_id || null;
   }
 
