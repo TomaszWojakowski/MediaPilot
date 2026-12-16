@@ -1,5 +1,5 @@
 /* MediaPilot Lovelace card. */
-const CARD_VERSION = "0.1.0";
+const CARD_VERSION = "0.1.0-beta.1";
 
 class MediaPilotCard extends HTMLElement {
   setConfig(config) {
@@ -8,7 +8,6 @@ class MediaPilotCard extends HTMLElement {
     this._filter = "";
     this._edit = false;
     this._dragId = null;
-    this._bound = false;
     this.render();
   }
 
@@ -63,16 +62,13 @@ class MediaPilotCard extends HTMLElement {
     const prefs = attrs.preferences || { order: [], pinned: [], hidden: [] };
     const playback = attrs.playback || {};
     const query = this._filter.toLocaleLowerCase();
-    // In Organize mode, keep hidden entries visible so they can be unhidden.
     const visible = sources.filter(s =>
       (this._edit || !(prefs.hidden || []).includes(s.source_id)) &&
       (s.name || "").toLocaleLowerCase().includes(query)
     );
     const current = sources.find(s => s.provider_id === playback.content_id);
     const currentId = current?.source_id;
-    const pinned = visible.filter(s => (prefs.pinned || []).includes(s.source_id));
-    const regular = visible.filter(s => !(prefs.pinned || []).includes(s.source_id));
-    const sorted = [...pinned, ...regular];
+
     this.innerHTML = `
       <ha-card>
         <div class="header">
@@ -95,7 +91,7 @@ class MediaPilotCard extends HTMLElement {
           <button id="refresh" title="Refresh">↻</button>
         </div>
         <div class="search"><input id="search" type="search" placeholder="Search sources…" value="${this._esc(this._filter)}"></div>
-        <div class="sources">${sorted.length ? sorted.map(s => this._sourceMarkup(s, prefs, currentId)).join("") : '<div class="empty">No matching sources</div>'}</div>
+        <div class="sources">${visible.length ? visible.map(s => this._sourceMarkup(s, prefs, currentId)).join("") : '<div class="empty">No matching sources</div>'}</div>
       </ha-card>
       <style>
         ha-card{overflow:hidden;color:var(--primary-text-color)}
@@ -122,7 +118,14 @@ class MediaPilotCard extends HTMLElement {
     this.querySelector("#next").onclick = () => this._call("next");
     this.querySelector("#refresh").onclick = () => this._call("refresh");
     const search = this.querySelector("#search");
-    search.oninput = e => { this._filter = e.target.value; const pos = search.selectionStart; this.render(); const next = this.querySelector("#search"); next.focus(); next.setSelectionRange(pos, pos); };
+    search.oninput = e => {
+      this._filter = e.target.value;
+      const pos = search.selectionStart;
+      this.render();
+      const next = this.querySelector("#search");
+      next.focus();
+      next.setSelectionRange(pos, pos);
+    };
     this.querySelectorAll(".source").forEach(row => {
       const id = row.dataset.id;
       row.querySelector(".source-main").onclick = () => {
