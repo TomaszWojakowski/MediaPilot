@@ -51,7 +51,7 @@ class MediaPilotOptionsFlow(config_entries.OptionsFlow):
 
         current_players = self.config_entry.options.get(CONF_MEDIA_PLAYERS)
         if current_players is None:
-            current_players = self.hass.states.async_entity_ids(MEDIA_PLAYER_DOMAIN)
+            current_players = []
         schema = vol.Schema({
             vol.Required(
                 CONF_REFRESH_INTERVAL,
