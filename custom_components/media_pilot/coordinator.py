@@ -171,18 +171,20 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if source is None:
             raise HomeAssistantError(f"Unknown MediaPilot source: {source_id}")
 
-        # Preserve the existing, working radio playback behavior. Music Assistant
-        # needs playlists to be identified explicitly instead of treating them as
-        # generic music; the catalog already stores the source media type.
-        media_content_type = (
-            "playlist" if source.get("media_type") == "playlist" else "music"
-        )
+        # Use Music Assistant's native action so library URIs are resolved
+        # with an explicit media type (radio vs playlist).
+        media_type = source.get("media_type")
+        if media_type not in ("radio", "playlist"):
+            raise HomeAssistantError(
+                f"Unsupported MediaPilot source type: {media_type}"
+            )
         await self.hass.services.async_call(
-            "media_player", "play_media",
+            MUSIC_ASSISTANT_DOMAIN, "play_media",
             {
                 "entity_id": entity_id,
-                "media_content_id": source["provider_id"],
-                "media_content_type": media_content_type,
+                "media_id": source["provider_id"],
+                "media_type": media_type,
+                "enqueue": "replace",
             },
             blocking=True,
         )
