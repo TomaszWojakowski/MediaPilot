@@ -1,6 +1,7 @@
 """Shared catalog coordinator and player-targeted playback operations."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 from datetime import timedelta
@@ -19,6 +20,7 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 STORAGE_VERSION = 1
+STEP_DEBOUNCE_SECONDS = 0.4
 
 
 class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -32,6 +34,10 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.sources: list[dict[str, Any]] = []
         # Last source started by MediaPilot, tracked independently per player.
         self.current_sources: dict[str, str] = {}
+        # Per-player debounced navigation state.
+        self._step_targets: dict[str, str] = {}
+        self._step_revisions: dict[str, int] = {}
+        self._step_tasks: dict[str, asyncio.Task] = {}
         self._preferences_loaded = False
         interval = int(entry.options.get(CONF_REFRESH_INTERVAL, DEFAULT_REFRESH_INTERVAL))
         super().__init__(
@@ -178,6 +184,19 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError(
                 f"Unsupported MediaPilot source type: {media_type}"
             )
+        await self._async_call_source(source, entity_id)
+        self.current_sources[entity_id] = source_id
+        self.async_set_updated_data(self._build_data())
+
+    async def _async_call_source(
+        self, source: dict[str, Any], entity_id: str
+    ) -> None:
+        """Send one source to Music Assistant and wait for its result."""
+        media_type = source.get("media_type")
+        if media_type not in ("radio", "playlist"):
+            raise HomeAssistantError(
+                f"Unsupported MediaPilot source type: {media_type}"
+            )
         await self.hass.services.async_call(
             MUSIC_ASSISTANT_DOMAIN, "play_media",
             {
@@ -188,8 +207,6 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             },
             blocking=True,
         )
-        self.current_sources[entity_id] = source_id
-        self.async_set_updated_data(self._build_data())
 
     async def async_stop(self, entity_id: str) -> None:
         await self.hass.services.async_call(
@@ -197,26 +214,74 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     async def async_step_source(self, step: int, entity_id: str) -> None:
-        """Step through the shared catalog using this player's own content ID."""
+        """Debounce rapid NEXT/PREVIOUS clicks and play only the final target."""
         visible = self._build_data()["sources"]
         if not visible:
             raise HomeAssistantError("There are no MediaPilot sources")
-        player = self.hass.states.get(entity_id)
-        content_id = player.attributes.get("media_content_id") if player else None
-        # Prefer the source explicitly started by MediaPilot. Music Assistant's
-        # media_content_id may describe a resolved stream/queue item rather than
-        # the catalog entry, so it must only be a fallback.
-        remembered_id = self.current_sources.get(entity_id)
+
+        base_id = self._step_targets.get(entity_id) or self.current_sources.get(entity_id)
         current_index = next(
             (index for index, item in enumerate(visible)
-             if item["source_id"] == remembered_id),
+             if item["source_id"] == base_id),
             None,
         )
         if current_index is None:
+            player = self.hass.states.get(entity_id)
+            content_id = player.attributes.get("media_content_id") if player else None
             current_index = next(
                 (index for index, item in enumerate(visible)
                  if item["provider_id"] == content_id),
                 -1 if step > 0 else 0,
             )
+
         target = visible[(current_index + step) % len(visible)]
-        await self.async_play_source(target["source_id"], entity_id)
+        self._step_targets[entity_id] = target["source_id"]
+        self._step_revisions[entity_id] = self._step_revisions.get(entity_id, 0) + 1
+        self.current_sources[entity_id] = target["source_id"]
+        self.async_set_updated_data(self._build_data())
+
+        task = self._step_tasks.get(entity_id)
+        if task is None or task.done():
+            self._step_tasks[entity_id] = self.hass.async_create_task(
+                self._async_run_step_queue(entity_id),
+                f"MediaPilot navigation {entity_id}",
+            )
+
+    async def _async_run_step_queue(self, entity_id: str) -> None:
+        """Wait for a quiet period, then send only the latest requested source."""
+        task = asyncio.current_task()
+        try:
+            while True:
+                revision = self._step_revisions.get(entity_id, 0)
+                await asyncio.sleep(STEP_DEBOUNCE_SECONDS)
+                if revision != self._step_revisions.get(entity_id, 0):
+                    continue
+
+                source_id = self._step_targets.pop(entity_id, None)
+                if source_id is None:
+                    return
+                source = next(
+                    (item for item in self.sources if item["source_id"] == source_id),
+                    None,
+                )
+                if source is None:
+                    _LOGGER.warning("Pending MediaPilot source %s disappeared", source_id)
+                    continue
+                try:
+                    await self._async_call_source(source, entity_id)
+                    _LOGGER.debug(
+                        "MediaPilot navigation played %s on %s", source_id, entity_id
+                    )
+                except (HomeAssistantError, ServiceNotFound) as err:
+                    _LOGGER.error(
+                        "Could not play MediaPilot source %s on %s: %s",
+                        source_id, entity_id, err,
+                    )
+        finally:
+            if self._step_tasks.get(entity_id) is task:
+                self._step_tasks.pop(entity_id, None)
+            if entity_id in self._step_targets:
+                self._step_tasks[entity_id] = self.hass.async_create_task(
+                    self._async_run_step_queue(entity_id),
+                    f"MediaPilot navigation {entity_id}",
+                )
