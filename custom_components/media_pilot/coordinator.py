@@ -149,6 +149,8 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ordered.extend(
             source for source in self.sources if source["source_id"] not in ordered_ids
         )
+        pinned = set(self.preferences["pinned"])
+        ordered.sort(key=lambda source: source["source_id"] not in pinned)
         return {
             "sources": ordered,
             "preferences": {key: list(value) for key, value in self.preferences.items()},
@@ -204,12 +206,10 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not visible:
             raise HomeAssistantError("There are no visible MediaPilot sources")
 
-        current_id = self._last_source_id
-        if current_id is None:
-            player = self.hass.states.get(self.player_entity)
-            content_id = player.attributes.get("media_content_id") if player else None
-            current = next((s for s in visible if s["provider_id"] == content_id), None)
-            current_id = current["source_id"] if current else None
+        player = self.hass.states.get(self.player_entity)
+        content_id = player.attributes.get("media_content_id") if player else None
+        current = next((s for s in visible if s["provider_id"] == content_id), None)
+        current_id = current["source_id"] if current else self._last_source_id
 
         current_index = next(
             (i for i, item in enumerate(visible) if item["source_id"] == current_id),
