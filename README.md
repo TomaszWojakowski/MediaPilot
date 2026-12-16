@@ -48,7 +48,7 @@ The `entity` option is no longer required. The card discovers player sensors aut
 
 ### Organizing sources
 
-For **To urządzenie**, register the current browser as a device in Browser Mod and enable its media_player entity. Browser Mod may require a user interaction before browser audio can start.\n\nSelect **Organizuj** to show touch-friendly drag handles. Press and hold a handle, then move the source to its desired position; the list scrolls automatically when dragging near its edges. Release to save the order, then select **Zakończ**. Reordering uses Pointer Events captured by the card host, which remains stationary while rows are moved. The insertion position is calculated from row geometry rather than hit-testing under pointer capture. It supports mouse, touch, and stylus input. The order is shared by all MediaPilot cards and is used by next/previous navigation. The card does not provide pinning, hiding, or a manual refresh button.
+Select **Organizuj** to show touch-friendly drag handles. Press and hold a handle, then move the source to its desired position; the list scrolls automatically when dragging near its edges. Release to save the order, then select **Zakończ**. Reordering uses Pointer Events captured by the card host, which remains stationary while rows are moved. The insertion position is calculated from row geometry rather than hit-testing under pointer capture. It supports mouse, touch, and stylus input. The order is shared by all MediaPilot cards and is used by next/previous navigation. The card does not provide pinning, hiding, or a manual refresh button.
 
 ## Services
 
