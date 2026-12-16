@@ -40,20 +40,29 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     async def async_load_preferences(self) -> None:
-        """Load persisted organization preferences once."""
+        """Load persisted organization preferences and last known catalog."""
         if self._preferences_loaded:
             return
         stored = await self.store.async_load() or {}
         for key in ("order", "pinned", "hidden"):
             value = stored.get(key, [])
             self.preferences[key] = value if isinstance(value, list) else []
+        cached_sources = stored.get("sources", [])
+        if isinstance(cached_sources, list):
+            self.sources = [
+                source for source in cached_sources
+                if isinstance(source, dict) and source.get("source_id")
+            ]
         self._preferences_loaded = True
 
     async def _async_update_data(self) -> dict[str, Any]:
-        """Fetch favorites from Music Assistant."""
+        """Fetch favorites from Music Assistant, falling back to the stored catalog."""
         await self.async_load_preferences()
         entries = self.hass.config_entries.async_entries(MUSIC_ASSISTANT_CONFIG_DOMAIN)
         if not entries:
+            if self.sources:
+                _LOGGER.warning("Music Assistant is unavailable; using the cached source catalog")
+                return self._build_data()
             raise UpdateFailed(
                 "Music Assistant integration (mass) is not configured in Home Assistant"
             )
@@ -76,19 +85,28 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     if source:
                         fetched.append(source)
         except (HomeAssistantError, ServiceNotFound, TypeError, ValueError) as err:
+            if self.sources:
+                _LOGGER.warning(
+                    "Music Assistant refresh failed; retaining cached catalog: %s", err
+                )
+                return self._build_data()
             raise UpdateFailed(
                 f"Could not retrieve Music Assistant favorites: {err}"
             ) from err
 
-        # An empty result is ambiguous (no favorites vs a provider-side issue).
-        # Avoid erasing a previously populated catalog without an explicit clear flow.
-        if not fetched and self.sources:
-            _LOGGER.warning("Music Assistant returned no favorites; retaining previous catalog")
-            return self._build_data()
-
+        # An empty result can mean that the user removed all favorites, so it is
+        # accepted as a valid catalog. Provider errors are handled above.
         self.sources = fetched
         self._reconcile_preferences()
+        await self._async_save_store()
         return self._build_data()
+
+    async def _async_save_store(self) -> None:
+        """Persist preferences and last successfully fetched catalog."""
+        await self.store.async_save({
+            **self.preferences,
+            "sources": self.sources,
+        })
 
     @staticmethod
     def _normalize_source(item: dict[str, Any], media_type: str) -> dict[str, Any] | None:
@@ -151,7 +169,7 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.preferences["pinned"] = list(dict.fromkeys(x for x in pinned if x in valid))
         if hidden is not None:
             self.preferences["hidden"] = list(dict.fromkeys(x for x in hidden if x in valid))
-        await self.store.async_save(self.preferences)
+        await self._async_save_store()
         self.async_set_updated_data(self._build_data())
 
     async def async_play_source(self, source_id: str) -> None:
