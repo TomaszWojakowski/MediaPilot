@@ -1,5 +1,5 @@
 /* MediaPilot Lovelace card — stable shared catalog and configured players. */
-const CARD_VERSION = "0.1.0-beta.5";
+const CARD_VERSION = "0.1.0-beta.6";
 
 class MediaPilotCard extends HTMLElement {
   setConfig(config) {
@@ -7,7 +7,7 @@ class MediaPilotCard extends HTMLElement {
     this.config = { title: "MediaPilot", ...config };
     this._filter = "";
     this._edit = false;
-    this._dragId = null;
+    this._pointerDrag = null;
     this._selectedPlayer = config.default_player || config.player || null;
     this._renderKey = null;
     this._failedImages = new Set();
@@ -77,7 +77,8 @@ class MediaPilotCard extends HTMLElement {
   _sourceMarkup(source, currentId) {
     const playing = source.source_id === currentId;
     return `
-      <div class="source ${playing ? "playing" : ""}" data-id="${this._esc(source.source_id)}" draggable="${this._edit}">
+      <div class="source ${playing ? "playing" : ""}" data-id="${this._esc(source.source_id)}">
+        ${this._edit ? '<button class="drag-handle" type="button" aria-label="Przesuń źródło" title="Przytrzymaj i przesuń"><ha-icon icon="mdi:drag"></ha-icon></button>' : ""}
         <div class="source-main">
           ${this._cover(source.image, "cover")}
           <div class="source-text">
@@ -115,7 +116,7 @@ class MediaPilotCard extends HTMLElement {
       : '<div class="empty">No matching sources</div>';
     this._bindImages();
     this._bindSourceRows();
-    this._bindDragDrop();
+    this._bindPointerReorder();
   }
 
   _updatePlayback() {
@@ -228,7 +229,9 @@ class MediaPilotCard extends HTMLElement {
         .source img,.cover{width:42px;height:42px;object-fit:cover;border-radius:7px;flex-shrink:0}.cover{font-size:20px}
         .source-text{min-width:0}.source-name{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .playing-mark{color:var(--primary-color);font-size:13px}.empty{padding:24px;text-align:center;color:var(--secondary-text-color)}
-        .source[draggable=true]{cursor:grab;border:1px dashed var(--divider-color);margin:3px 0}
+        .source{margin:2px 0}.source.organizing{border:1px dashed var(--divider-color)}
+        .drag-handle{display:grid;place-items:center;flex:0 0 34px;min-height:42px;padding:4px;background:transparent;color:var(--secondary-text-color);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+        .drag-handle ha-icon{--mdc-icon-size:22px}.source.dragging{opacity:.45}.source.drop-target{outline:2px solid var(--primary-color)}
       </style>`;
 
     this.querySelector("#edit").onclick = () => { this._edit = !this._edit; this._renderKey = null; this.render(); };
@@ -251,7 +254,7 @@ class MediaPilotCard extends HTMLElement {
     };
     this._renderSources();
     this._bindImages();
-    this._bindDragDrop(prefs);
+    this._bindPointerReorder();
     this._updatePlayback();
   }
 
@@ -265,24 +268,68 @@ class MediaPilotCard extends HTMLElement {
     });
   }
 
-  _bindDragDrop(prefs) {
+  _bindPointerReorder() {
     const list = this.querySelector(".sources");
-    if (!list) return;
-    list.querySelectorAll(".source").forEach(row => {
-      row.ondragstart = () => { this._dragId = row.dataset.id; };
-      row.ondragover = event => { if (this._edit) event.preventDefault(); };
-      row.ondrop = event => {
+    if (!list || !this._edit) return;
+    list.querySelectorAll(".source").forEach(row => row.classList.add("organizing"));
+    list.querySelectorAll(".drag-handle").forEach(handle => {
+      handle.onpointerdown = event => {
+        if (!this._edit || event.button > 0) return;
         event.preventDefault();
-        if (!this._edit || !this._dragId || this._dragId === row.dataset.id) return;
-        const currentOrder = this._visibleSources().map(source => source.source_id);
-        const from = currentOrder.indexOf(this._dragId);
-        if (from < 0) return;
-        currentOrder.splice(from, 1);
-        const to = currentOrder.indexOf(row.dataset.id);
-        currentOrder.splice(to < 0 ? currentOrder.length : to, 0, this._dragId);
-        this._dragId = null;
-        this._call("set_preferences", { order: currentOrder });
+        event.stopPropagation();
+        const row = handle.closest(".source");
+        if (!row) return;
+        this._pointerDrag = {
+          id: row.dataset.id,
+          pointerId: event.pointerId,
+          handle,
+          list,
+          moved: false
+        };
+        handle.setPointerCapture?.(event.pointerId);
+        row.classList.add("dragging");
       };
+      handle.onpointermove = event => {
+        const drag = this._pointerDrag;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        event.preventDefault();
+        const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".source");
+        if (target && target.parentElement === list && target.dataset.id !== drag.id) {
+          const rect = target.getBoundingClientRect();
+          const before = event.clientY < rect.top + rect.height / 2;
+          list.insertBefore(drag.handle.closest(".source"), before ? target : target.nextSibling);
+          drag.moved = true;
+          list.querySelectorAll(".source").forEach(item => item.classList.toggle("drop-target", item === target));
+        }
+        const bounds = list.getBoundingClientRect();
+        const edge = 38;
+        if (event.clientY < bounds.top + edge) list.scrollTop -= 12;
+        else if (event.clientY > bounds.bottom - edge) list.scrollTop += 12;
+      };
+      const finish = event => {
+        const drag = this._pointerDrag;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        this._pointerDrag = null;
+        list.querySelectorAll(".source").forEach(item => {
+          item.classList.remove("dragging", "drop-target");
+        });
+        if (!drag.moved) return;
+        const visibleOrder = [...list.querySelectorAll(".source")].map(item => item.dataset.id);
+        const entity = this._hass.states[this.config.entity];
+        const allSources = entity?.attributes?.sources || [];
+        const oldOrder = entity?.attributes?.preferences?.order || [];
+        const visible = new Set(visibleOrder);
+        const remaining = oldOrder.filter(id => !visible.has(id));
+        for (const source of allSources) {
+          if (!visible.has(source.source_id) && !remaining.includes(source.source_id)) {
+            remaining.push(source.source_id);
+          }
+        }
+        this._call("set_preferences", { order: [...visibleOrder, ...remaining] });
+      };
+      handle.onpointerup = finish;
+      handle.onpointercancel = finish;
+      handle.onlostpointercapture = finish;
     });
   }
 
