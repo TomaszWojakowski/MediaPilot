@@ -23,14 +23,15 @@ class MediaPilotConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input=None):
         """Configure the target player."""
-        errors = {}
+        if self._async_current_entries():
+            return self.async_abort(reason="single_instance_allowed")
+
         if user_input is not None:
-            await self.async_set_unique_id(user_input[CONF_PLAYER])
+            await self.async_set_unique_id(DOMAIN)
             self._abort_if_unique_id_configured()
             return self.async_create_entry(
-                title=f"MediaPilot ({user_input[CONF_PLAYER]})",
+                title="MediaPilot",
                 data={CONF_PLAYER: user_input[CONF_PLAYER]},
-                options={CONF_REFRESH_INTERVAL: DEFAULT_REFRESH_INTERVAL},
             )
 
         schema = vol.Schema({
@@ -38,7 +39,7 @@ class MediaPilotConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 selector.EntitySelectorConfig(domain="media_player")
             )
         })
-        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+        return self.async_show_form(step_id="user", data_schema=schema)
 
     @staticmethod
     @callback
