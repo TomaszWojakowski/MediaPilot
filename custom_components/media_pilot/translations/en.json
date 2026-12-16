@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up MediaPilot",
-        "description": "Create the shared source catalog. Select a playback device in the Lovelace card."
+        "description": "Create the shared source catalog. Configure the media players available to MediaPilot in the options."
       }
     },
     "abort": {
@@ -15,8 +15,10 @@
       "init": {
         "title": "MediaPilot options",
         "data": {
-          "refresh_interval": "Catalog refresh interval (seconds)"
-        }
+          "refresh_interval": "Catalog refresh interval (seconds)",
+          "media_players": "Media players available in MediaPilot"
+        },
+        "description": "Select the Home Assistant media players that should be available in the MediaPilot card."
       }
     }
   }
