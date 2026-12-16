@@ -14,7 +14,7 @@ A Home Assistant custom integration and Lovelace card for managing one shared me
 
 ## Installation
 
-Install this beta through HACS using the repository's `feature/multi-player-card-beta` branch as the default branch. Restart Home Assistant after updating.
+Install this beta through HACS as the repository's default branch (`fix/beta-release-readiness`). The default branch is the beta testing channel; restart Home Assistant after updating.
 
 Add MediaPilot once through **Settings → Devices & services → Add integration → MediaPilot**. No player is selected in the integration setup; player selection belongs to the Lovelace card.
 
