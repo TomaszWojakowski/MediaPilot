@@ -26,7 +26,7 @@ class MediaPilotCatalogSensor(CoordinatorEntity[MediaPilotCoordinator], SensorEn
         super().__init__(coordinator)
         self._attr_unique_id = f"{entry.entry_id}_catalog"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, "shared_catalog")},
+            identifiers={(DOMAIN, entry.entry_id)},
             name="MediaPilot",
             manufacturer="MediaPilot",
             model="Shared source catalog",
