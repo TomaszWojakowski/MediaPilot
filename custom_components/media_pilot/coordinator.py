@@ -22,7 +22,7 @@ STORAGE_VERSION = 1
 
 
 class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Own one shared source catalog and shared organization preferences."""
+    """Own one shared source catalog and its shared display order."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.store = Store(hass, STORAGE_VERSION, f"{DOMAIN}_shared")
@@ -37,7 +37,7 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     async def async_load_preferences(self) -> None:
-        """Load the one shared catalog and its preferences."""
+        """Load the shared catalog and its saved order."""
         if self._preferences_loaded:
             return
         stored = await self.store.async_load() or {}
@@ -140,11 +140,9 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ordered = [by_id[item] for item in self.preferences["order"] if item in by_id]
         known = set(self.preferences["order"])
         ordered.extend(source for source in self.sources if source["source_id"] not in known)
-        pinned = set(self.preferences["pinned"])
-        ordered.sort(key=lambda source: source["source_id"] not in pinned)
         return {
             "sources": ordered,
-            "preferences": {key: list(value) for key, value in self.preferences.items()},
+            "preferences": {"order": list(self.preferences["order"])},
         }
 
     async def _async_save_store(self) -> None:
@@ -154,7 +152,7 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self, *, order: list[str] | None = None,
         pinned: list[str] | None = None, hidden: list[str] | None = None,
     ) -> None:
-        """Persist the shared source organization."""
+        """Persist the shared source order."""
         source_ids = [source["source_id"] for source in self.sources]
         valid = set(source_ids)
         if order is not None:
@@ -162,14 +160,6 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.preferences["order"] = selected + [
                 item for item in source_ids if item not in selected
             ]
-        if pinned is not None:
-            self.preferences["pinned"] = list(dict.fromkeys(
-                item for item in pinned if item in valid
-            ))
-        if hidden is not None:
-            self.preferences["hidden"] = list(dict.fromkeys(
-                item for item in hidden if item in valid
-            ))
         await self._async_save_store()
         self.async_set_updated_data(self._build_data())
 
@@ -194,13 +184,10 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     async def async_step_source(self, step: int, entity_id: str) -> None:
-        """Step through the shared visible order using this player's own content ID."""
-        visible = [
-            item for item in self._build_data()["sources"]
-            if item["source_id"] not in self.preferences["hidden"]
-        ]
+        """Step through the shared catalog using this player's own content ID."""
+        visible = self._build_data()["sources"]
         if not visible:
-            raise HomeAssistantError("There are no visible MediaPilot sources")
+            raise HomeAssistantError("There are no MediaPilot sources")
         player = self.hass.states.get(entity_id)
         content_id = player.attributes.get("media_content_id") if player else None
         current_index = next(
