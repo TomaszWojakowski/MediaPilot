@@ -16,13 +16,13 @@ MediaPilot currently imports favorite radio stations and playlists from Music As
 
 ## Requirements
 
-- Home Assistant with the MediaPilot custom integration installed.
+- Home Assistant 2024.12 or newer.
 - Music Assistant integration configured in Home Assistant, with favorite radio stations and/or playlists.
 - A configured Home Assistant `media_player` entity able to play Music Assistant media identifiers.
 
 ## Installation
 
-Copy `custom_components/media_pilot` into the `custom_components` directory of your Home Assistant configuration and restart Home Assistant.
+Install MediaPilot from the Home Assistant Marketplace, or copy `custom_components/media_pilot` into the `custom_components` directory of your Home Assistant configuration and restart Home Assistant.
 
 Add the integration through **Settings → Devices & services → Add integration → MediaPilot**, then select the target media player.
 
