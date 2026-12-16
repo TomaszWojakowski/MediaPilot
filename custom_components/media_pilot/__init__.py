@@ -53,9 +53,11 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         _LOGGER.warning("Unsupported Lovelace resource storage; MediaPilot card was not registered")
         return True
 
-    namespace = f"{CARD_URL}"
-    for resource in resources.async_items() if resources.loaded else []:
-        if resource["url"].split("?", 1)[0] == namespace:
+    # async_get_info loads the collection when necessary and marks it as loaded.
+    await resources.async_get_info()
+
+    for resource in resources.async_items():
+        if resource["url"].split("?", 1)[0] == CARD_URL:
             if resource["url"] != CARD_RESOURCE_URL:
                 await resources.async_update_item(
                     resource["id"], {"url": CARD_RESOURCE_URL}
