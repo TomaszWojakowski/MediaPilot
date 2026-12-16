@@ -4,6 +4,7 @@ from homeassistant.const import Platform
 DOMAIN = "media_pilot"
 PLATFORMS = [Platform.SENSOR]
 CONF_REFRESH_INTERVAL = "refresh_interval"
+CONF_MEDIA_PLAYERS = "media_players"
 DEFAULT_REFRESH_INTERVAL = 300
 MIN_REFRESH_INTERVAL = 60
 MAX_REFRESH_INTERVAL = 3600
