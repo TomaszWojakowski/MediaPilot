@@ -2,7 +2,7 @@
 
 A Home Assistant custom integration and Lovelace card for managing one shared media-source catalog and controlling a configured set of Home Assistant media players.
 
-## Beta 0.1.0-beta.5
+## Beta 0.1.0-beta.6
 
 - One MediaPilot integration entry owns the shared Music Assistant favorites catalog.
 - One shared source order is used by every MediaPilot card.
@@ -46,7 +46,7 @@ The `default_player` is selected when the card first loads, provided it is inclu
 
 ### Organizing sources
 
-Select **Organizuj** to enable drag and drop. Drag a source to its desired position, then select **Zakończ**. The order is shared by all MediaPilot cards and is used by next/previous navigation. The card does not provide pinning, hiding, or a manual refresh button.
+Select **Organizuj** to show touch-friendly drag handles. Press and hold a handle, then move the source to its desired position; the list scrolls automatically when dragging near its edges. Release to save the order, then select **Zakończ**. Reordering uses Pointer Events and works with touch, mouse, and stylus input. The order is shared by all MediaPilot cards and is used by next/previous navigation. The card does not provide pinning, hiding, or a manual refresh button.
 
 ## Services
 
