@@ -2,15 +2,12 @@
   "config": {
     "step": {
       "user": {
-        "title": "Configure MediaPilot",
-        "description": "Choose the Home Assistant media player used by MediaPilot.",
-        "data": {
-          "player_entity": "Target media player"
-        }
+        "title": "Set up MediaPilot",
+        "description": "Create the shared source catalog. Select a playback device in the Lovelace card."
       }
     },
     "abort": {
-      "single_instance_allowed": "MediaPilot is already configured."
+      "single_instance_allowed": "The shared MediaPilot catalog is already configured."
     }
   },
   "options": {
