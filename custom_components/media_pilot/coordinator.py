@@ -1,4 +1,4 @@
-"""Coordinator and playback logic for MediaPilot."""
+"""Shared catalog coordinator and player-targeted playback operations."""
 from __future__ import annotations
 
 import hashlib
@@ -13,7 +13,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
-    CONF_PLAYER, CONF_REFRESH_INTERVAL, DEFAULT_REFRESH_INTERVAL, DOMAIN,
+    CONF_REFRESH_INTERVAL, DEFAULT_REFRESH_INTERVAL, DOMAIN,
     MUSIC_ASSISTANT_CONFIG_DOMAIN, MUSIC_ASSISTANT_DOMAIN,
 )
 
@@ -22,62 +22,63 @@ STORAGE_VERSION = 1
 
 
 class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Maintain the provider catalog and user preferences."""
+    """Own one shared source catalog and shared organization preferences."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
-        self.entry = entry
-        self.player_entity = entry.data[CONF_PLAYER]
-        self.store = Store(hass, STORAGE_VERSION, f"{DOMAIN}_{entry.entry_id}")
+        self.store = Store(hass, STORAGE_VERSION, f"{DOMAIN}_shared")
         self.preferences: dict[str, list[str]] = {
             "order": [], "pinned": [], "hidden": []
         }
         self.sources: list[dict[str, Any]] = []
         self._preferences_loaded = False
-        self._last_source_id: str | None = None
         interval = int(entry.options.get(CONF_REFRESH_INTERVAL, DEFAULT_REFRESH_INTERVAL))
         super().__init__(
             hass, _LOGGER, name=DOMAIN, update_interval=timedelta(seconds=interval)
         )
 
     async def async_load_preferences(self) -> None:
-        """Load persisted organization preferences and last known catalog."""
+        """Load the one shared catalog and its preferences."""
         if self._preferences_loaded:
             return
         stored = await self.store.async_load() or {}
         for key in ("order", "pinned", "hidden"):
             value = stored.get(key, [])
             self.preferences[key] = value if isinstance(value, list) else []
-        cached_sources = stored.get("sources", [])
-        if isinstance(cached_sources, list):
+        cached = stored.get("sources", [])
+        if isinstance(cached, list):
             self.sources = [
-                source for source in cached_sources
-                if isinstance(source, dict) and source.get("source_id")
+                item for item in cached
+                if isinstance(item, dict) and item.get("source_id")
             ]
         self._preferences_loaded = True
 
     async def _async_update_data(self) -> dict[str, Any]:
-        """Fetch favorites from Music Assistant, falling back to the stored catalog."""
+        """Refresh favorites while retaining the last known good catalog on errors."""
         await self.async_load_preferences()
         entries = self.hass.config_entries.async_entries(MUSIC_ASSISTANT_CONFIG_DOMAIN)
         if not entries:
             if self.sources:
-                _LOGGER.warning("Music Assistant is unavailable; using the cached source catalog")
+                _LOGGER.warning("Music Assistant unavailable; retaining cached catalog")
                 return self._build_data()
             raise UpdateFailed(
-                "Music Assistant integration (mass) is not configured in Home Assistant"
+                "Music Assistant integration (music_assistant) is not configured"
             )
 
         fetched: list[dict[str, Any]] = []
         try:
             for media_type in ("radio", "playlist"):
                 response = await self.hass.services.async_call(
-                    MUSIC_ASSISTANT_DOMAIN, "get_library",
+                    MUSIC_ASSISTANT_DOMAIN,
+                    "get_library",
                     {
                         "config_entry_id": entries[0].entry_id,
-                        "media_type": media_type, "favorite": True,
-                        "limit": 500, "order_by": "name",
+                        "media_type": media_type,
+                        "favorite": True,
+                        "limit": 500,
+                        "order_by": "name",
                     },
-                    blocking=True, return_response=True,
+                    blocking=True,
+                    return_response=True,
                 )
                 items = response.get("items", []) if isinstance(response, dict) else []
                 for item in items:
@@ -86,31 +87,17 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         fetched.append(source)
         except (HomeAssistantError, ServiceNotFound, TypeError, ValueError) as err:
             if self.sources:
-                _LOGGER.warning(
-                    "Music Assistant refresh failed; retaining cached catalog: %s", err
-                )
+                _LOGGER.warning("Music Assistant refresh failed; retaining catalog: %s", err)
                 return self._build_data()
-            raise UpdateFailed(
-                f"Could not retrieve Music Assistant favorites: {err}"
-            ) from err
+            raise UpdateFailed(f"Could not retrieve Music Assistant favorites: {err}") from err
 
-        # An empty result can mean that the user removed all favorites, so it is
-        # accepted as a valid catalog. Provider errors are handled above.
         self.sources = fetched
         self._reconcile_preferences()
         await self._async_save_store()
         return self._build_data()
 
-    async def _async_save_store(self) -> None:
-        """Persist preferences and last successfully fetched catalog."""
-        await self.store.async_save({
-            **self.preferences,
-            "sources": self.sources,
-        })
-
     @staticmethod
     def _normalize_source(item: dict[str, Any], media_type: str) -> dict[str, Any] | None:
-        """Convert a Music Assistant library item to the provider-neutral model."""
         uri = item.get("uri") or item.get("media_content_id")
         name = str(item.get("name") or "").strip()
         if not uri or not name:
@@ -127,9 +114,12 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not isinstance(image, str):
             image = None
         return {
-            "source_id": source_id, "provider": "music_assistant",
-            "provider_id": provider_id, "media_type": media_type,
-            "name": name, "image": image,
+            "source_id": source_id,
+            "provider": "music_assistant",
+            "provider_id": provider_id,
+            "media_type": media_type,
+            "name": name,
+            "image": image,
         }
 
     def _reconcile_preferences(self) -> None:
@@ -146,79 +136,77 @@ class MediaPilotCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ]
 
     def _build_data(self) -> dict[str, Any]:
-        """Build the public coordinator data."""
         by_id = {source["source_id"]: source for source in self.sources}
         ordered = [by_id[item] for item in self.preferences["order"] if item in by_id]
-        ordered_ids = set(self.preferences["order"])
-        ordered.extend(
-            source for source in self.sources if source["source_id"] not in ordered_ids
-        )
+        known = set(self.preferences["order"])
+        ordered.extend(source for source in self.sources if source["source_id"] not in known)
         pinned = set(self.preferences["pinned"])
         ordered.sort(key=lambda source: source["source_id"] not in pinned)
         return {
             "sources": ordered,
             "preferences": {key: list(value) for key, value in self.preferences.items()},
-            "player_entity": self.player_entity,
         }
+
+    async def _async_save_store(self) -> None:
+        await self.store.async_save({**self.preferences, "sources": self.sources})
 
     async def async_set_preferences(
         self, *, order: list[str] | None = None,
         pinned: list[str] | None = None, hidden: list[str] | None = None,
     ) -> None:
-        """Persist card organization preferences."""
+        """Persist the shared source organization."""
         source_ids = [source["source_id"] for source in self.sources]
         valid = set(source_ids)
         if order is not None:
-            selected = list(dict.fromkeys(x for x in order if x in valid))
-            self.preferences["order"] = selected + [x for x in source_ids if x not in selected]
+            selected = list(dict.fromkeys(item for item in order if item in valid))
+            self.preferences["order"] = selected + [
+                item for item in source_ids if item not in selected
+            ]
         if pinned is not None:
-            self.preferences["pinned"] = list(dict.fromkeys(x for x in pinned if x in valid))
+            self.preferences["pinned"] = list(dict.fromkeys(
+                item for item in pinned if item in valid
+            ))
         if hidden is not None:
-            self.preferences["hidden"] = list(dict.fromkeys(x for x in hidden if x in valid))
+            self.preferences["hidden"] = list(dict.fromkeys(
+                item for item in hidden if item in valid
+            ))
         await self._async_save_store()
         self.async_set_updated_data(self._build_data())
 
-    async def async_play_source(self, source_id: str) -> None:
-        """Play a source on the configured media player."""
-        source = next((s for s in self.sources if s["source_id"] == source_id), None)
+    async def async_play_source(self, source_id: str, entity_id: str) -> None:
+        """Play a catalog source on the explicitly selected player."""
+        source = next((item for item in self.sources if item["source_id"] == source_id), None)
         if source is None:
             raise HomeAssistantError(f"Unknown MediaPilot source: {source_id}")
         await self.hass.services.async_call(
             "media_player", "play_media",
             {
-                "entity_id": self.player_entity,
+                "entity_id": entity_id,
                 "media_content_id": source["provider_id"],
                 "media_content_type": "music",
             },
             blocking=True,
         )
-        self._last_source_id = source_id
 
-    async def async_stop(self) -> None:
-        """Stop the configured player."""
+    async def async_stop(self, entity_id: str) -> None:
         await self.hass.services.async_call(
-            "media_player", "media_stop",
-            {"entity_id": self.player_entity}, blocking=True
+            "media_player", "media_stop", {"entity_id": entity_id}, blocking=True
         )
 
-    async def async_step_source(self, step: int) -> None:
-        """Play the next or previous source in the effective order."""
+    async def async_step_source(self, step: int, entity_id: str) -> None:
+        """Step through the shared visible order using this player's own content ID."""
         visible = [
-            source for source in self._build_data()["sources"]
-            if source["source_id"] not in self.preferences["hidden"]
+            item for item in self._build_data()["sources"]
+            if item["source_id"] not in self.preferences["hidden"]
         ]
         if not visible:
             raise HomeAssistantError("There are no visible MediaPilot sources")
-
-        player = self.hass.states.get(self.player_entity)
+        player = self.hass.states.get(entity_id)
         content_id = player.attributes.get("media_content_id") if player else None
-        current = next((s for s in visible if s["provider_id"] == content_id), None)
-        current_id = current["source_id"] if current else self._last_source_id
-
         current_index = next(
-            (i for i, item in enumerate(visible) if item["source_id"] == current_id),
+            (index for index, item in enumerate(visible)
+             if item["provider_id"] == content_id),
             -1 if step > 0 else 0,
         )
-        await self.async_play_source(
-            visible[(current_index + step) % len(visible)]["source_id"]
-        )
+        target = visible[(current_index + step) % len(visible)]
+        await self.async_play_source(target["source_id"], entity_id)
