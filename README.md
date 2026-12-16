@@ -2,7 +2,7 @@
 
 A Home Assistant custom integration and Lovelace card for managing one shared media-source catalog and controlling multiple Home Assistant media players.
 
-## Beta 0.1.0-beta.3
+## Beta 0.1.0-beta.4
 
 - One MediaPilot integration entry owns the shared Music Assistant favorites catalog.
 - One shared order, pinned list, and hidden list is used by every card.
@@ -11,14 +11,22 @@ A Home Assistant custom integration and Lovelace card for managing one shared me
 - Play, stop, next, and previous always target the selected player. Next/previous resolve the current source from that player's own `media_content_id`.
 - Favorite radio stations and playlists are imported from Music Assistant.
 - Catalog preferences are persisted in Home Assistant storage.
+- The integration automatically registers or updates its Lovelace card resource in storage-mode dashboards.
 
 ## Installation
 
-Install this beta through HACS as the repository's default branch (`fix/beta-release-readiness`). The default branch is the beta testing channel; restart Home Assistant after updating.
+Install MediaPilot through HACS and restart Home Assistant.
 
 Add MediaPilot once through **Settings → Devices & services → Add integration → MediaPilot**. No player is selected in the integration setup; player selection belongs to the Lovelace card.
 
-The integration serves the card at `/media_pilot/media-pilot-card.js`. Add it under **Settings → Dashboards → Resources** as a JavaScript module.
+In the default Lovelace storage mode, the integration serves and automatically registers the card. No manual resource entry is required. If Lovelace is configured in YAML mode, add the resource to the dashboard's YAML resources list:
+
+```yaml
+lovelace:
+  resources:
+    - url: /media_pilot/media-pilot-card.js
+      type: module
+```
 
 ## Lovelace card
 
