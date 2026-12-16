@@ -2,8 +2,8 @@
 
 ## Installation
 
-1. Copy `custom_components/media_pilot` into Home Assistant's `config/custom_components/` directory.
-2. Restart Home Assistant.
+1. Install the MediaPilot repository from the Home Assistant Marketplace, or copy `custom_components/media_pilot` into Home Assistant's `config/custom_components/` directory.
+2. Restart Home Assistant if you installed the files manually.
 3. Confirm Music Assistant is configured and its Home Assistant integration is loaded.
 4. Add MediaPilot from **Settings → Devices & services → Add integration**.
 5. Select the target `media_player`.
@@ -19,10 +19,12 @@
 - [ ] Source IDs remain stable across refreshes.
 - [ ] A provider refresh does not reset order, pinned, or hidden preferences.
 - [ ] A temporary Music Assistant error retains the previous catalog.
+- [ ] Removing all favorites results in an empty catalog.
 - [ ] A selected source plays on the configured target player.
 - [ ] Stop, next, and previous work with the visible ordered list.
 - [ ] Preferences survive a Home Assistant restart.
 - [ ] The card renders on desktop and mobile and updates when sensor attributes change.
+- [ ] Drag-and-drop ordering follows the saved order, including pinned sources.
 
 ## Known limitations in this first implementation
 
@@ -30,8 +32,9 @@
 - Only Music Assistant radio and playlist favorites are imported.
 - Playback is sent through `media_player.play_media` using the provider URI and `media_content_type: music`. Actual playback support depends on the selected player and Music Assistant setup.
 - The player is selected once in the config flow. Multi-player switching is not implemented.
-- If the provider returns an empty catalog after a previously non-empty catalog, the old catalog is retained to avoid accidental data loss. This also means clearing all favorites requires an explicit future design for confirming an intentional empty catalog.
-- The frontend card is intentionally dependency-free. Drag-and-drop ordering is available in Organize mode; pinning and hiding are available directly from each source row.
+- A successful empty provider response is treated as an empty catalog. If Music Assistant returns an error, the previous catalog is retained.
+- The frontend card is dependency-free. Drag-and-drop ordering is available in Organize mode; pinning and hiding are available from each source row.
+- The card JavaScript is served by the integration, but the Lovelace resource must currently be added manually.
 
 ## Troubleshooting
 
