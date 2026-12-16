@@ -2,7 +2,7 @@
 
 ## Installation
 
-1. Install the `feature/multi-player-card-beta` branch through HACS.
+1. Install the repository's default beta branch (`fix/beta-release-readiness`) through HACS.
 2. Restart Home Assistant.
 3. Confirm Music Assistant is configured and has favorite radio stations and/or playlists.
 4. Add MediaPilot once from **Settings → Devices & services → Add integration**.
