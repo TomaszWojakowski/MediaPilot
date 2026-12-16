@@ -14,15 +14,21 @@ async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities) -> Non
     """Create one catalog sensor for every configured media player."""
     coordinator: MediaPilotCoordinator = hass.data[DOMAIN][entry.entry_id]
     configured = entry.options.get(CONF_MEDIA_PLAYERS, [])
+    if not isinstance(configured, list):
+        configured = []
+
     entities = []
     for entity_id in configured:
         player = hass.states.get(entity_id)
-        if player is not None:
-            entities.append(
-                MediaPilotPlayerCatalogSensor(
-                    coordinator, entry, entity_id, player.name or entity_id
-                )
+        player_name = (
+            player.name if player and player.name
+            else entity_id.removeprefix("media_player.").replace("_", " ").title()
+        )
+        entities.append(
+            MediaPilotPlayerCatalogSensor(
+                coordinator, entry, entity_id, player_name
             )
+        )
     async_add_entities(entities)
 
 
