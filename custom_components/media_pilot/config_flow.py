@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import voluptuous as vol
 from homeassistant import config_entries
+from homeassistant.components.media_player import DOMAIN as MEDIA_PLAYER_DOMAIN
+from homeassistant.helpers import selector
 from homeassistant.core import callback
 
 from .const import (
-    CONF_REFRESH_INTERVAL, DEFAULT_REFRESH_INTERVAL, DOMAIN,
+    CONF_MEDIA_PLAYERS, CONF_REFRESH_INTERVAL, DEFAULT_REFRESH_INTERVAL, DOMAIN,
     MAX_REFRESH_INTERVAL, MIN_REFRESH_INTERVAL,
 )
 
@@ -31,14 +33,25 @@ class MediaPilotConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class MediaPilotOptionsFlow(config_entries.OptionsFlow):
-    """Configure catalog refresh options."""
+    """Configure the catalog and the media players exposed by MediaPilot."""
 
     def __init__(self, config_entry):
         self.config_entry = config_entry
 
     async def async_step_init(self, user_input=None):
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            selected = user_input.get(CONF_MEDIA_PLAYERS, [])
+            return self.async_create_entry(
+                title="",
+                data={
+                    CONF_REFRESH_INTERVAL: user_input[CONF_REFRESH_INTERVAL],
+                    CONF_MEDIA_PLAYERS: selected,
+                },
+            )
+
+        current_players = self.config_entry.options.get(CONF_MEDIA_PLAYERS)
+        if current_players is None:
+            current_players = self.hass.states.async_entity_ids(MEDIA_PLAYER_DOMAIN)
         schema = vol.Schema({
             vol.Required(
                 CONF_REFRESH_INTERVAL,
@@ -48,6 +61,22 @@ class MediaPilotOptionsFlow(config_entries.OptionsFlow):
             ): vol.All(
                 vol.Coerce(int),
                 vol.Range(min=MIN_REFRESH_INTERVAL, max=MAX_REFRESH_INTERVAL),
-            )
+            ),
+            vol.Optional(
+                CONF_MEDIA_PLAYERS,
+                default=list(current_players),
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        selector.SelectOptionDict(value=entity_id, label=(
+                            self.hass.states.get(entity_id).name
+                            or entity_id
+                        ))
+                        for entity_id in self.hass.states.async_entity_ids(MEDIA_PLAYER_DOMAIN)
+                    ],
+                    multiple=True,
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            ),
         })
         return self.async_show_form(step_id="init", data_schema=schema)
