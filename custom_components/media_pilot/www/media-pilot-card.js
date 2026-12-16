@@ -115,6 +115,7 @@ class MediaPilotCard extends HTMLElement {
       : '<div class="empty">No matching sources</div>';
     this._bindImages();
     this._bindSourceRows();
+    this._bindDragDrop();
   }
 
   _updatePlayback() {
@@ -247,7 +248,6 @@ class MediaPilotCard extends HTMLElement {
     search.oninput = event => {
       this._filter = event.target.value;
       this._renderSources();
-      this._renderKey = null;
     };
     this._renderSources();
     this._bindImages();
