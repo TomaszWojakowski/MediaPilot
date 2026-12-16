@@ -12,11 +12,6 @@ from .const import (
 )
 from .coordinator import MediaPilotCoordinator
 
-
-def _entity_schema():
-    return vol.Required(ATTR_ENTITY_ID): cv.entity_id
-
-
 SERVICE_SCHEMAS = {
     SERVICE_PLAY_SOURCE: vol.Schema({
         vol.Required(ATTR_SOURCE_ID): cv.string,
