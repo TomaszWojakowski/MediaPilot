@@ -1,10 +1,9 @@
 /* MediaPilot Lovelace card — stable shared catalog and configured players. */
-const CARD_VERSION = "0.1.0-beta.19";
+const CARD_VERSION = "0.1.0-beta.21";
 
 class MediaPilotCard extends HTMLElement {
   setConfig(config) {
     this.config = { title: "MediaPilot", ...config };
-    this._filter = "";
     this._edit = false;
     this._pointerDrag = null;
     this._selectedPlayer = config.default_player || config.player || null;
@@ -19,7 +18,7 @@ class MediaPilotCard extends HTMLElement {
   }
 
   connectedCallback() { this.render(true); }
-  getCardSize() { return 6; }
+  getCardSize() { return 4; }
 
   _call(service, data = {}) {
     return this._hass.callService("media_pilot", service, data);
@@ -88,9 +87,7 @@ class MediaPilotCard extends HTMLElement {
   _visibleSources() {
     const entity = this._catalog();
     const attrs = entity?.attributes || {};
-    return this._orderedSources(attrs.sources || [], attrs.preferences || {})
-      .filter(source => (source.name || "").toLocaleLowerCase()
-        .includes(this._filter.toLocaleLowerCase()));
+    return this._orderedSources(attrs.sources || [], attrs.preferences || {});
   }
 
   _sourceMarkup(source, currentId) {
@@ -157,28 +154,20 @@ class MediaPilotCard extends HTMLElement {
         ? sources.find(source => source.provider_id === attrs.media_content_id)
         : null);
     const state = player?.state || "unavailable";
-    const nowLabel = this.querySelector(".now-label");
-    const nowTitle = this.querySelector(".now-title");
-    const nowArtist = this.querySelector(".now-artist");
     const playButton = this.querySelector("#play-stop");
-    const cover = this.querySelector(".now .now-media");
-    if (nowLabel) nowLabel.textContent = "NOW PLAYING · " + state;
-    if (nowTitle) nowTitle.textContent = attrs.media_title || current?.name || "Nothing playing";
-    if (nowArtist) nowArtist.textContent = attrs.media_artist || playerId || "No media player selected";
     if (playButton) {
       playButton.innerHTML = '<ha-icon icon="mdi:' + (state === "playing" ? "stop" : "play") + '"></ha-icon>';
       playButton.title = state === "playing" ? "Stop" : "Play";
       playButton.disabled = !playerId;
     }
-    if (cover) {
-      const image = attrs.entity_picture;
-      const oldImage = cover.querySelector("img");
-      const oldUrl = oldImage?.dataset.image;
-      if (image !== oldUrl) {
-        cover.innerHTML = this._cover(image, "now-cover");
-        this._bindImages();
-      }
-    }
+    const volume = Number(attrs.volume_level ?? 0);
+    const volumeSlider = this.querySelector("#volume");
+    const volumeValue = this.querySelector("#volume-value");
+    const volumeIcon = this.querySelector("#volume-icon");
+    if (volumeSlider && document.activeElement !== volumeSlider) volumeSlider.value = String(Math.round(volume * 100));
+    if (volumeValue) volumeValue.textContent = Math.round(volume * 100) + "%";
+    if (volumeIcon) volumeIcon.setAttribute("icon", "mdi:" + (volume === 0 ? "volume-mute" : volume < 0.35 ? "volume-low" : volume < 0.7 ? "volume-medium" : "volume-high"));
+
     this.querySelectorAll(".source").forEach(row => {
       row.classList.toggle("playing", row.dataset.id === current?.source_id);
       const mark = row.querySelector(".playing-mark");
@@ -200,7 +189,7 @@ class MediaPilotCard extends HTMLElement {
       sources: sources.map(s => [s.source_id, s.name, s.media_type, s.image]),
       order: prefs.order || [],
       players: players.map(p => [p.entity_id, p.attributes.friendly_name]),
-      selected: this._selectedPlayer, edit: this._edit, filter: this._filter, title: this.config.title
+      selected: this._selectedPlayer, edit: this._edit
     });
     if (!force && key === this._renderKey) {
       this._updatePlayback();
@@ -209,58 +198,54 @@ class MediaPilotCard extends HTMLElement {
     this._renderKey = key;
     this.innerHTML = `
       <ha-card>
-        <div class="header">
-          <div><div class="title">${this._esc(this.config.title)}</div>
-          <div class="subtitle">${sources.length} shared sources</div></div>
-          <button class="edit" id="edit">${this._edit ? "Zakończ" : "Organizuj"}</button>
-        </div>
-        <div class="player-picker">
-          <label for="player">ODTWARZACZ</label>
-          <select id="player" ${players.length ? "" : "disabled"}>
+        <div class="topbar">
+          <select id="player" aria-label="Odtwarzacz" ${players.length ? "" : "disabled"}>
             ${players.map(item => '<option value="' + this._esc(item.entity_id) + '" ' + (item.entity_id === playerId ? "selected" : "") + '>' + this._esc(item.attributes.friendly_name || item.entity_id) + '</option>').join("")}
           </select>
-          ${players.length ? "" : '<div class="empty-player">Wybierz odtwarzacze w opcjach integracji MediaPilot.</div>'}
+          <button class="icon-button organize ${this._edit ? "active" : ""}" id="edit" title="${this._edit ? "Zakończ organizowanie" : "Organizuj źródła"}" aria-label="${this._edit ? "Zakończ organizowanie" : "Organizuj źródła"}"><ha-icon icon="mdi:sort"></ha-icon></button>
         </div>
-        <div class="now">
-          <div class="now-media">${this._cover(null, "now-cover")}</div>
-          <div class="now-text">
-            <div class="now-label">NOW PLAYING</div>
-            <div class="now-title">Nothing playing</div>
-            <div class="now-artist">${this._esc(playerId || "No media player selected")}</div>
-          </div>
-        </div>
+        ${players.length ? "" : '<div class="empty-player">Wybierz odtwarzacze w opcjach integracji MediaPilot.</div>'}
         <div class="controls">
-          <button id="previous" title="Previous" ${playerId ? "" : "disabled"}><ha-icon icon="mdi:skip-previous"></ha-icon></button>
+          <button id="previous" title="Poprzednie źródło" ${playerId ? "" : "disabled"}><ha-icon icon="mdi:skip-previous"></ha-icon></button>
           <button id="play-stop" title="Play/Stop" ${playerId ? "" : "disabled"}><ha-icon icon="mdi:play"></ha-icon></button>
-          <button id="next" title="Next" ${playerId ? "" : "disabled"}><ha-icon icon="mdi:skip-next"></ha-icon></button>
+          <button id="next" title="Następne źródło" ${playerId ? "" : "disabled"}><ha-icon icon="mdi:skip-next"></ha-icon></button>
         </div>
-        <div class="search"><input id="search" type="search" placeholder="Szukaj źródła…" value="${this._esc(this._filter)}"></div>
+        <div class="volume-row">
+          <ha-icon id="volume-icon" icon="mdi:volume-high"></ha-icon>
+          <input id="volume" type="range" min="0" max="100" step="1" value="${Math.round(Number(this._hass.states[playerId]?.attributes?.volume_level ?? 0) * 100)}" aria-label="Głośność" ${playerId ? "" : "disabled"}>
+          <span id="volume-value">${Math.round(Number(this._hass.states[playerId]?.attributes?.volume_level ?? 0) * 100)}%</span>
+        </div>
         <div class="sources"></div>
       </ha-card>
       <style>
         ha-card{overflow:hidden;color:var(--primary-text-color)}
-        .header{display:flex;justify-content:space-between;align-items:center;padding:16px 16px 10px}
-        .title{font-size:20px;font-weight:600}.subtitle,.source-meta,.now-artist{font-size:12px;color:var(--secondary-text-color);margin-top:3px}
-        button{font:inherit;color:var(--primary-text-color);background:var(--secondary-background-color);border:0;border-radius:8px;padding:8px 11px;cursor:pointer}
-        button:disabled{opacity:.35;cursor:not-allowed}.edit{font-size:13px}
-        .player-picker{padding:4px 16px 12px}.player-picker label{display:block;font-size:10px;letter-spacing:.08em;color:var(--secondary-text-color);margin-bottom:5px}
-        .player-picker select{box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:var(--primary-text-color);font:inherit}
-        .empty-player{font-size:12px;color:var(--secondary-text-color);padding-top:7px}
-        .now{display:flex;gap:12px;align-items:center;padding:12px 16px}.now-media{width:64px;height:64px;flex-shrink:0}
-        .now img,.now-cover{width:64px;height:64px;object-fit:cover;border-radius:8px}.now-cover,.cover{display:grid;place-items:center;background:var(--secondary-background-color);font-size:25px}
-        .now-text{min-width:0}.now-label{font-size:10px;letter-spacing:.08em;color:var(--secondary-text-color)}
-        .now-title{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
-        .controls{display:flex;gap:8px;padding:0 16px 12px}.controls button{flex:1;display:grid;place-items:center;font-size:20px;min-height:42px}
-        .controls ha-icon{--mdc-icon-size:22px}
-        .search{padding:0 16px 12px}.search input{box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);color:var(--primary-text-color);font:inherit}
-        .sources{padding:0 8px 8px;max-height:520px;overflow:auto}.source{display:flex;align-items:center;gap:8px;padding:8px;border-radius:10px}
-        .source.playing{background:var(--secondary-background-color)}.source-main{display:flex;align-items:center;gap:10px;min-width:0;flex:1;cursor:pointer}
-        .source img,.cover{width:42px;height:42px;object-fit:cover;border-radius:7px;flex-shrink:0}.cover{font-size:20px}
-        .source-text{min-width:0}.source-name{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-        .playing-mark{color:var(--primary-color);font-size:13px}.empty{padding:24px;text-align:center;color:var(--secondary-text-color)}
-        .source{margin:2px 0}.source.organizing{border:1px dashed var(--divider-color)}
-        .drag-handle{display:grid;place-items:center;flex:0 0 34px;min-height:42px;padding:4px;background:transparent;color:var(--secondary-text-color);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
-        .drag-handle ha-icon{--mdc-icon-size:22px}.source.dragging{opacity:.45}.source.drop-target{outline:2px solid var(--primary-color)}
+        .topbar{display:flex;align-items:center;gap:8px;padding:8px 10px 4px}
+        .topbar select{flex:1;min-width:0;padding:7px 9px;border:1px solid var(--divider-color);border-radius:7px;background:var(--card-background-color);color:var(--primary-text-color);font:inherit;font-size:13px}
+        button{font:inherit;color:var(--primary-text-color);background:var(--secondary-background-color);border:0;border-radius:8px;padding:5px;cursor:pointer}
+        button:disabled{opacity:.35;cursor:not-allowed}
+        .icon-button{width:34px;height:34px;display:grid;place-items:center;background:transparent;color:var(--secondary-text-color)}
+        .icon-button ha-icon{--mdc-icon-size:21px}.icon-button.active{color:var(--primary-color);background:var(--secondary-background-color)}
+        .empty-player{font-size:11px;color:var(--secondary-text-color);padding:4px 12px}
+        .controls{display:flex;justify-content:center;align-items:center;gap:14px;padding:5px 12px 7px}
+        .controls button{width:38px;height:34px;display:grid;place-items:center;background:transparent}
+        .controls button:nth-child(2){width:42px;height:38px;background:var(--secondary-background-color)}
+        .controls ha-icon{--mdc-icon-size:23px}
+        .volume-row{display:flex;align-items:center;gap:9px;padding:0 14px 9px;color:var(--secondary-text-color)}
+        .volume-row ha-icon{--mdc-icon-size:19px;flex-shrink:0}
+        .volume-row input{flex:1;min-width:0;height:4px;accent-color:var(--primary-color);cursor:pointer}
+        .volume-row span{width:34px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums}
+        .sources{padding:2px 8px 7px;max-height:300px;overflow:auto}
+        .source{display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:8px;margin:1px 0}
+        .source.playing{background:var(--secondary-background-color)}
+        .source-main{display:flex;align-items:center;gap:9px;min-width:0;flex:1;cursor:pointer}
+        .source img,.cover{width:32px;height:32px;object-fit:cover;border-radius:6px;flex-shrink:0}
+        .cover{display:grid;place-items:center;background:var(--secondary-background-color);font-size:17px}
+        .source-text{min-width:0}.source-name{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .source-meta{display:none}.playing-mark{color:var(--primary-color);font-size:12px}
+        .empty{padding:16px;text-align:center;color:var(--secondary-text-color);font-size:12px}
+        .source.organizing{border:1px dashed var(--divider-color)}
+        .drag-handle{display:grid;place-items:center;flex:0 0 30px;min-height:34px;padding:2px;background:transparent;color:var(--secondary-text-color);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+        .drag-handle ha-icon{--mdc-icon-size:19px}.source.dragging{opacity:.45}.source.drop-target{outline:2px solid var(--primary-color)}
       </style>`;
 
     this.querySelector("#edit").onclick = () => { this._edit = !this._edit; this._renderKey = null; this.render(); };
@@ -276,10 +261,11 @@ class MediaPilotCard extends HTMLElement {
       else this._hass.callService("media_player", "media_play", { entity_id: playerId });
     };
     this.querySelector("#next").onclick = () => playerId && this._call("next", { entity_id: playerId });
-    const search = this.querySelector("#search");
-    search.oninput = event => {
-      this._filter = event.target.value;
-      this._renderSources();
+    this.querySelector("#volume").oninput = event => {
+      const value = Number(event.target.value);
+      this.querySelector("#volume-value").textContent = value + "%";
+      this.querySelector("#volume-icon").setAttribute("icon", "mdi:" + (value === 0 ? "volume-mute" : value < 35 ? "volume-low" : value < 70 ? "volume-medium" : "volume-high"));
+      if (playerId) this._hass.callService("media_player", "volume_set", { entity_id: playerId, volume_level: value / 100 });
     };
     this._renderSources();
     this._bindImages();
