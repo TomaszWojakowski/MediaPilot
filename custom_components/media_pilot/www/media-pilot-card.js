@@ -246,7 +246,9 @@ class MediaPilotCard extends HTMLElement {
         .source.organizing{border:1px dashed var(--divider-color)}
         .drag-handle{display:grid;place-items:center;flex:0 0 30px;min-height:34px;padding:2px;background:transparent;color:var(--secondary-text-color);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
         .drag-handle ha-icon{--mdc-icon-size:19px}.source.dragging{opacity:.45}.source.drop-target{outline:2px solid var(--primary-color)}
-      </style>`;    this.querySelector("#edit").onclick = () => { this._edit = !this._edit; this._renderKey = null; this.render(); };
+      </style>`;
+
+    this.querySelector("#edit").onclick = () => { this._edit = !this._edit; this._renderKey = null; this.render(); };
     this.querySelector("#player").onchange = event => {
       this._selectedPlayer = event.target.value;
       this._renderKey = null;
@@ -264,8 +266,6 @@ class MediaPilotCard extends HTMLElement {
       this.querySelector("#volume-value").textContent = value + "%";
       this.querySelector("#volume-icon").setAttribute("icon", "mdi:" + (value === 0 ? "volume-mute" : value < 35 ? "volume-low" : value < 70 ? "volume-medium" : "volume-high"));
       if (playerId) this._hass.callService("media_player", "volume_set", { entity_id: playerId, volume_level: value / 100 });
-    };
-    this._renderSources();
     };
     this._renderSources();
     this._bindImages();
