@@ -196,24 +196,24 @@ class MediaPilotCard extends HTMLElement {
       return;
     }
     this._renderKey = key;
-    this.innerHTML = \`
+    this.innerHTML = `
       <ha-card>
         <div class="topbar">
-          <select id="player" aria-label="Odtwarzacz" \${players.length ? "" : "disabled"}>
-            \${players.map(item => '<option value="' + this._esc(item.entity_id) + '" ' + (item.entity_id === playerId ? "selected" : "") + '>' + this._esc(item.attributes.friendly_name || item.entity_id) + '</option>').join("")}
+          <select id="player" aria-label="Odtwarzacz" ${players.length ? "" : "disabled"}>
+            ${players.map(item => '<option value="' + this._esc(item.entity_id) + '" ' + (item.entity_id === playerId ? "selected" : "") + '>' + this._esc(item.attributes.friendly_name || item.entity_id) + '</option>').join("")}
           </select>
-          <button class="icon-button organize \${this._edit ? "active" : ""}" id="edit" title="\${this._edit ? "Zakończ organizowanie" : "Organizuj źródła"}" aria-label="\${this._edit ? "Zakończ organizowanie" : "Organizuj źródła"}"><ha-icon icon="mdi:sort"></ha-icon></button>
+          <button class="icon-button organize ${this._edit ? "active" : ""}" id="edit" title="${this._edit ? "Zakończ organizowanie" : "Organizuj źródła"}" aria-label="${this._edit ? "Zakończ organizowanie" : "Organizuj źródła"}"><ha-icon icon="mdi:sort"></ha-icon></button>
         </div>
-        \${players.length ? "" : '<div class="empty-player">Wybierz odtwarzacze w opcjach integracji MediaPilot.</div>'}
+        ${players.length ? "" : '<div class="empty-player">Wybierz odtwarzacze w opcjach integracji MediaPilot.</div>'}
         <div class="controls">
-          <button id="previous" title="Poprzednie źródło" \${playerId ? "" : "disabled"}><ha-icon icon="mdi:skip-previous"></ha-icon></button>
-          <button id="play-stop" title="Play/Stop" \${playerId ? "" : "disabled"}><ha-icon icon="mdi:play"></ha-icon></button>
-          <button id="next" title="Następne źródło" \${playerId ? "" : "disabled"}><ha-icon icon="mdi:skip-next"></ha-icon></button>
+          <button id="previous" title="Poprzednie źródło" ${playerId ? "" : "disabled"}><ha-icon icon="mdi:skip-previous"></ha-icon></button>
+          <button id="play-stop" title="Play/Stop" ${playerId ? "" : "disabled"}><ha-icon icon="mdi:play"></ha-icon></button>
+          <button id="next" title="Następne źródło" ${playerId ? "" : "disabled"}><ha-icon icon="mdi:skip-next"></ha-icon></button>
         </div>
         <div class="volume-row">
           <ha-icon id="volume-icon" icon="mdi:volume-high"></ha-icon>
-          <input id="volume" type="range" min="0" max="100" step="1" value="\${Math.round(Number(this._hass.states[playerId]?.attributes?.volume_level ?? 0) * 100)}" aria-label="Głośność" \${playerId ? "" : "disabled"}>
-          <span id="volume-value">\${Math.round(Number(this._hass.states[playerId]?.attributes?.volume_level ?? 0) * 100)}%</span>
+          <input id="volume" type="range" min="0" max="100" step="1" value="${Math.round(Number(this._hass.states[playerId]?.attributes?.volume_level ?? 0) * 100)}" aria-label="Głośność" ${playerId ? "" : "disabled"}>
+          <span id="volume-value">${Math.round(Number(this._hass.states[playerId]?.attributes?.volume_level ?? 0) * 100)}%</span>
         </div>
         <div class="sources"></div>
       </ha-card>
@@ -246,7 +246,7 @@ class MediaPilotCard extends HTMLElement {
         .source.organizing{border:1px dashed var(--divider-color)}
         .drag-handle{display:grid;place-items:center;flex:0 0 30px;min-height:34px;padding:2px;background:transparent;color:var(--secondary-text-color);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
         .drag-handle ha-icon{--mdc-icon-size:19px}.source.dragging{opacity:.45}.source.drop-target{outline:2px solid var(--primary-color)}
-      </style>\`;    this.querySelector("#edit").onclick = () => { this._edit = !this._edit; this._renderKey = null; this.render(); };
+      </style>`;    this.querySelector("#edit").onclick = () => { this._edit = !this._edit; this._renderKey = null; this.render(); };
     this.querySelector("#player").onchange = event => {
       this._selectedPlayer = event.target.value;
       this._renderKey = null;
