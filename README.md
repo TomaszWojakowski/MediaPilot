@@ -2,7 +2,11 @@
 
 A Home Assistant custom integration and Lovelace card for managing one shared media-source catalog and controlling a configured set of Home Assistant media players.
 
-## Beta 0.1.0-beta.19
+## Beta 0.1.0-beta.21
+
+- Fixed a JavaScript syntax error in the compact Lovelace card render method from beta.20.
+
+- Reworked the Lovelace card into a compact remote: removed the card title, source count, and search field; reduced source-row and playback-control sizing; moved player selection into the compact header; added an always-visible volume slider using the selected Home Assistant media player volume control; and replaced the text organize button with an icon.
 
 - Fixed the options flow crash on current Home Assistant versions; the Configure dialog now uses the config entry provided by Home Assistant.
 - Configured player sensors are created even when a selected player is temporarily unavailable, so the player selection does not silently disappear.
