@@ -1,0 +1,17 @@
+{
+  "domain": "media_pilot",
+  "name": "MediaPilot",
+  "codeowners": [
+    "@TomaszWojakowski"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "lovelace"
+  ],
+  "documentation": "https://github.com/TomaszWojakowski/MediaPilot",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/TomaszWojakowski/MediaPilot/issues",
+  "version": "0.1.0-beta.19"
+}

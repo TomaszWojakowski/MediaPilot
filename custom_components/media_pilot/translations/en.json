@@ -1,0 +1,25 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up MediaPilot",
+        "description": "Create the shared source catalog. Configure the media players available to MediaPilot in the options."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "The shared MediaPilot catalog is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "MediaPilot options",
+        "data": {
+          "refresh_interval": "Catalog refresh interval (seconds)",
+          "media_players": "Media players available in MediaPilot"
+        },
+        "description": "Select the Home Assistant media players that should be available in the MediaPilot card."
+      }
+    }
+  }
+}
