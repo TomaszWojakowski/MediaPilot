@@ -18,7 +18,7 @@ class MediaPilotCard extends HTMLElement {
   }
 
   connectedCallback() { this.render(true); }
-  getCardSize() { return 6; }
+  getCardSize() { return 4; }
 
   _call(service, data = {}) {
     return this._hass.callService("media_pilot", service, data);
